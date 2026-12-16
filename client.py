@@ -1,9 +1,12 @@
 import time
 from google import genai
 from google.genai import errors, types
+from My_API import Gemini_API as ai_API
+
+
 
 # Paste your Gemini API key here
-API_KEY = "AQ.Ab8RN6Lap-EdnR72OCiCQYizBJ0Jl2Fr3QwpOdGauD3iIbabqg"
+API_KEY = "ai_API"
 
 ai_client = genai.Client(
     api_key=API_KEY,

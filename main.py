@@ -8,12 +8,14 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 from client import ask_gemini
 import pygetwindow as gw
+from My_API import news_API as news_API
+
 
 
 
 r = sr.Recognizer()
 engine = pyttsx3.init()
-newsapi = "87f5af2cc7854a26958657a5b3fb618c" 
+newsapi = "news_API" 
 
 def speak(text):
     engine.setProperty('rate', 165)

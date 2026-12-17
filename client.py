@@ -2,7 +2,7 @@ import time
 from google import genai
 from google.genai import errors, types
 from My_API import Gemini_API as ai_API
-
+from PIL import ImageGrab
 
 
 # Paste your Gemini API key here
@@ -58,6 +58,29 @@ def ask_gemini(question: str) -> str:
     return "Sorry, the AI servers are busy right now. Please try again."
 
 
+def ask_gemini_with_screen(prompt: str) -> str:
+    models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+    
+    try:
+        screenshot = ImageGrab.grab()
+        screenshot.thumbnail((1280, 720))
+    except Exception as e:
+        return f"Sorry, I could not capture the screen: {e}"
+
+    for model_name in models:
+        try:
+            response = client.models.generate_content(
+                model=model_name,
+                contents=[
+                    screenshot,
+                    f"You are Jarvis, a helpful desktop assistant. Look at the user's screen and answer concisely in 2-3 sentences: {prompt}"
+                ]
+            )
+            return response.text.replace("*", "").strip()
+        except Exception as e:
+            print(f"Screen model {model_name} error: {e}")
+
+    return "Sorry, the AI servers are busy right now. Please try again."
 
 
 

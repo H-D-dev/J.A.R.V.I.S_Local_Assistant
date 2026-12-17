@@ -1,1 +1,4 @@
 My_API.py
+__pycache__/
+*.py[cod]
+.venv/

@@ -34,7 +34,6 @@ def closing_app(a : str):
         speak(f"{a} is not open right now")
             
 
-
 def read_rss_headlines(rss_url, count=3):
     r = requests.get(rss_url)
     if r.status_code == 200:

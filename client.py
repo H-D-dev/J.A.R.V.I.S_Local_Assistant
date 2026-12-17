@@ -58,7 +58,7 @@ def ask_gemini(question: str) -> str:
     return "Sorry, the AI servers are busy right now. Please try again."
 
 
-def ask_gemini_with_screen(prompt: str) -> str:
+def ask_gemini_with_screen(prompt: str) -> str:  #For screen awarness
     models = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
     
     try:

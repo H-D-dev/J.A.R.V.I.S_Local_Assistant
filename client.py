@@ -69,7 +69,7 @@ def ask_gemini_with_screen(prompt: str) -> str:
 
     for model_name in models:
         try:
-            response = client.models.generate_content(
+            response = ai_client.models.generate_content(
                 model=model_name,
                 contents=[
                     screenshot,

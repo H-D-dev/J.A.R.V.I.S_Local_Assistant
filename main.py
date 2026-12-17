@@ -6,7 +6,7 @@ import music_library
 import requests
 import xml.etree.ElementTree as ET
 from datetime import datetime
-from client import ask_gemini
+from client import ask_gemini, ask_gemini_with_screen
 import pygetwindow as gw
 from My_API import news_API as news_API
 
@@ -149,7 +149,10 @@ def processcommand(c):
                 windows.close()
                 closed = True
         os._exit(0)
-
+    elif any(word in c for word in ["screen", "what am i looking at", "read this", "explain this", "fix this error"]):
+        speak("Let me take a look at your screen.")
+        answer = ask_gemini_with_screen(c)
+        speak(answer)
     
     else:   #AI handle the task here:
     

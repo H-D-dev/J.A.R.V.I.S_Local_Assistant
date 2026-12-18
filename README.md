@@ -1,29 +1,28 @@
 <div align="center">
 
-  <img src="https://vercel.app" width="100%" />
+# 🤖 J.A.R.V.I.S. AI
+### *Personal Multimodal Voice & Screen-Aware Desktop Assistant*
 
-  <a href="https://git.io">
-    <img src="https://demolab.com" alt="Typing SVG" />
-  </a>
-
-  <p>
-    <img src="https://shields.io" alt="Python" />
-    <img src="https://shields.io" alt="Gemini" />
-    <img src="https://shields.io" alt="NewsAPI" />
-    <img src="https://shields.io" alt="Windows" />
-  </p>
-
-</div>
-
-
+<kbd>🐍 Python 3.10+</kbd> &nbsp;
+<kbd>🧠 Google Gemini AI</kbd> &nbsp;
+<kbd>👁️ Screen Vision</kbd> &nbsp;
+<kbd>📰 Live NewsAPI</kbd> &nbsp;
+<kbd>🪟 Windows Automation</kbd> &nbsp;
+<kbd>🔒 Private Repo</kbd>
 
 ---
 
-## 🤖 Welcome to J.A.R.V.I.S.
+> **Wake-Word Activated** • **Hands-Free PC Control** • **Real-Time Screen Analysis**
+
+</div>
+
+---
+
+## 👋 Welcome to J.A.R.V.I.S.
 
 Hey! Welcome to the private repository for **J.A.R.V.I.S.** — a custom-built Python desktop assistant.
 
-It listens quietly in the background (`en-IN` speech recognition) until you say **"Jarvis"**, then executes system commands, reads live India & World news, plays tracks from `music_library.py`, or uses **Google Gemini** to answer questions and **see what is on your screen**.
+It listens quietly in the background (`en-IN` speech recognition) until you say **"Jarvis"**, then executes Windows commands, reads live India & World news, plays songs from your custom music library, or uses **Google Gemini** to answer questions and **see what is on your screen**.
 
 ---
 
@@ -33,9 +32,9 @@ It listens quietly in the background (`en-IN` speech recognition) until you say 
 Mega Project 1 Jarvis/
 ├── main.py                     # Core voice loop, wake-word listener & command router
 ├── client.py                   # Google Gemini AI & multimodal screen-vision logic
-├── music_library.py            # Dictionary of song names mapped to YouTube URLs
+├── music_library_template.py   # Template for your song links (Rename to music_library.py!)
+├── My_API_template.py          # Template for your secret API keys (Rename to My_API.py!)
 ├── main_packages_setup.txt     # All required Python libraries for installation
-├── My_API_template.py          # Template file for your secret API keys (Rename this!)
 └── README.md                   # Setup & usage guide
 ```
 
@@ -76,7 +75,7 @@ python -m venv .venv
 pip install -r main_packages_setup.txt
 ```
 
-> **Windows Mic Note:** If `PyAudio` gives an error during installation, run `pip install pipwin` followed by `pipwin install pyaudio`.
+> **💡 Windows Mic Tip:** If `PyAudio` gives an error during installation, run `pip install pipwin` followed by `pipwin install pyaudio`.
 
 ---
 
@@ -87,7 +86,7 @@ For security, private API keys are excluded from GitHub. Generate your own free 
 <summary><b>👉 Click to expand: 1. Get your Google AI Studio (Gemini) API Key</b></summary>
 <br>
 
-1. Go to **[Google AI Studio](https://google.com)**.
+1. Visit **Google AI Studio** (`google.com`).
 2. Sign in with your Google account.
 3. Click **"Get API key"** → **"Create API key"** and copy the key.
 </details>
@@ -96,23 +95,36 @@ For security, private API keys are excluded from GitHub. Generate your own free 
 <summary><b>👉 Click to expand: 2. Get your NewsAPI Key</b></summary>
 <br>
 
-1. Go to **[NewsAPI.org](https://newsapi.org)**.
+1. Visit **NewsAPI** (`newsapi.org`).
 2. Click **"Get API Key"** and register for a free developer account.
 3. Copy your API key from your account dashboard.
 </details>
 
 ---
 
-### Step 3: Rename `My_API_template.py` & Add Your Keys ⚙️
-1. In the project folder, find **`My_API_template.py`** and **rename it to `My_API.py`**.
-2. Open `My_API.py` and paste your keys inside the quotes:
+### Step 3: Rename Template Files & Add Your Details ⚙️
+Before running Jarvis, rename the **two template files** in the project folder so `main.py` and `client.py` can import them:
 
-```python
-# My_API.py
-GEMINI_API_KEY = "paste_your_google_ai_studio_key_here"
-news_API = "paste_your_newsapi_key_here"
-```
-3. **Save the file.** *(Git automatically ignores `My_API.py` so your keys stay private on your PC).*
+1. **Configure API Keys:**
+   * Rename **`My_API_template.py`** → **`My_API.py`**
+   * Open `My_API.py` and paste your keys inside the quotes:
+     ```python
+     # My_API.py
+     GEMINI_API_KEY = "paste_your_google_ai_studio_key_here"
+     news_API = "paste_your_newsapi_key_here"
+     ```
+
+2. **Configure Your Music Library:**
+   * Rename **`music_library_template.py`** → **`music_library.py`**
+   * Open `music_library.py` and add your favorite song names (in lowercase) mapped to their YouTube links:
+     ```python
+     # music_library.py
+     music = {
+         "rise up": "https://youtube.com...",
+     }
+     ```
+
+*(Both `My_API.py` and `music_library.py` are ignored by Git so your keys and personal playlist stay private on your PC).*
 
 ---
 
@@ -166,5 +178,7 @@ If your Windows username is different from `MY PC`, simply update `MY PC` in `ma
 ---
 
 <div align="center">
-  <img src="https://vercel.app" width="100%" />
+
+**Built with Python & Google Gemini** • *Private Collaborative Edition*
+
 </div>

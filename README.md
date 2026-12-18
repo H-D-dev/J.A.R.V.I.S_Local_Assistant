@@ -12,7 +12,7 @@
 
 ---
 
-> **Wake-Word Activated** • **Hands-Free PC Control** • **Real-Time Screen Analysis**
+> **Hands-Free PC Control** • **Real-Time Screen Analysis**
 
 </div>
 
@@ -179,6 +179,6 @@ If your Windows username is different from `MY PC`, simply update `MY PC` in `ma
 
 <div align="center">
 
-**Built with Python & Google Gemini** • *Private Collaborative Edition*
+**Built with Python** • *Private  Edition*
 
 </div>

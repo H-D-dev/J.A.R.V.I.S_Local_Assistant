@@ -15,7 +15,7 @@ from My_API import news_API as news_API
 
 r = sr.Recognizer()
 engine = pyttsx3.init()
-newsapi = "news_API" 
+newsapi = news_API
 
 def speak(text):
     engine.setProperty('rate', 165)

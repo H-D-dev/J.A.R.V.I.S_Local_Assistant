@@ -6,7 +6,7 @@ from PIL import ImageGrab
 
 
 # Paste your Gemini API key here
-API_KEY = "ai_API"
+API_KEY = ai_API
 
 ai_client = genai.Client(
     api_key=API_KEY,

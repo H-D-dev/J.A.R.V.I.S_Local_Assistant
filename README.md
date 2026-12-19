@@ -179,9 +179,7 @@ If your Windows username is different from `MY PC`, simply update `MY PC` in `ma
 
 <div align="center">
 
-=======
-**Built with Python** • *Private  Edition*
->>>>>>> 5f0b8ff39781adffaf9eac4831ee1480524bd512
+
 
 <br>
 Built with Python • Private  Edition

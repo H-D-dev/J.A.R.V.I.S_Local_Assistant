@@ -1,188 +1,94 @@
+<!-- FUTURISTIC ANIMATED GRADIENT HEADER BANNER -->
 <div align="center">
-
-# 🤖 J.A.R.V.I.S. AI
-### *Personal Multimodal Voice & Screen-Aware Desktop Assistant*
-
-<kbd>🐍 Python 3.10+</kbd> &nbsp;
-<kbd>🧠 Google Gemini AI</kbd> &nbsp;
-<kbd>👁️ Screen Vision</kbd> &nbsp;
-<kbd>📰 Live NewsAPI</kbd> &nbsp;
-<kbd>🪟 Windows Automation</kbd> &nbsp;
-<kbd>🔒 Private Repo</kbd>
-
----
-
-> **Hands-Free PC Control** • **Real-Time Screen Analysis**
-
+  <img src="https://vercel.app" width="100%" />
 </div>
 
----
+<!-- ANIMATED TYPING TELEMETRY SUBHEADER -->
+<div align="center">
+  <a href="https://git.io">
+    <img src="https://demolab.com" alt="Typing SVG" />
+  </a>
+</div>
 
-## 👋 Welcome to J.A.R.V.I.S.
+<br/>
 
-Hey! Welcome to the private repository for **J.A.R.V.I.S.** — a custom-built Python desktop assistant.
+<!-- FUTURISTIC GLOW BADGES -->
+<div align="center">
+  <img src="https://shields.io" />
+  <img src="https://shields.io" />
+  <img src="https://shields.io" />
+  <img src="https://shields.io" />
+</div>
 
-It listens quietly in the background (`en-IN` speech recognition) until you say **"Jarvis"**, then executes Windows commands, reads live India & World news, plays songs from your custom music library, or uses **Google Gemini** to answer questions and **see what is on your screen**.
+<br/>
 
----
+<!-- ANIMATED GRADIENT DIVIDER -->
+<img src="https://vercel.app" width="100%" />
 
-## 📂 Project Structure
+## 🌌 System Overview
 
+> **J.A.R.V.I.S. Local Assistant** is a futuristic desktop voice and system assistant for Windows. Designed with a **live pulsing Arc-Reactor core**, automatic **hardware & network diagnostics**, and an interactive **Settings Modal**, anyone can launch and control it with a single click—**zero programming experience required**.
+
+<br/>
+
+## ⚡ Core Capabilities
+
+| Module | System Feature | Operational Details |
+| :--- | :--- | :--- |
+| 🔵 **Arc-Reactor HUD** | Live Visual Telemetry | Pulses dynamically across **Standby**, **Listening**, **Active**, and **Thinking** states. |
+| 🩺 **Pre-Flight Diagnostics** | Auto Hardware Scan | Checks **Microphone**, **Speakers**, and **Internet** on startup and lets you continue in manual mode if a mic is unplugged. |
+| 🎙️ **Dual Input Console** | Voice + Text Hybrid | Trigger hands-free via **`"Jarvis"`** wake-word, or type commands directly into the bottom console anytime. |
+| 👁️ **Screen Vision** | Instant Display Analysis | Captures and explains what is currently on your screen (`"explain this screen"`, `"fix this error"`). |
+| 🖥️ **System Automation** | Windows & Web Control | Launches Google, YouTube, WhatsApp, Snipping Tool, closes running apps by voice, or shuts down your PC. |
+| 🎵 **Music Vault** | Built-In Song Manager | Add, delete, and launch YouTube songs directly inside **⚙️ Settings → Music Library**. |
+| 📰 **Live News Briefings** | Optional Headlines | Reads top **India & World** headlines on command *(NewsAPI key is completely optional)*. |
+
+<br/>
+
+<!-- ANIMATED GRADIENT DIVIDER -->
+<img src="https://vercel.app" width="100%" />
+
+## 🚀 Quick Start (One-Click Setup)
+
+If you have **`Jarvis.exe`**, you do **not** need Python, VS Code, or any terminal commands:
+
+1. **Launch:** Double-click **`Jarvis.exe`** *(if Windows SmartScreen shows a prompt, click **More info → Run anyway**)*.
+2. **First-Time Activation:** The **Settings** window opens automatically on first launch:
+   * Paste your **Gemini API Key** *(Required)* — get a free key from [Google AI Studio](https://google.com).
+   * Paste your **NewsAPI Key** *(Optional — leave blank if not needed)* from [NewsAPI.org](https://newsapi.org).
+3. **Engage:** Click **Save & Apply**, then click **🎙️ Start Listening** (or type a command in the bottom bar).
+
+> 💡 **Want to update keys or add songs later?** Click **⚙️ Settings** in the top-right corner of the HUD anytime—updates apply instantly without restarting!
+
+<br/>
+
+## 🗣️ Voice & Text Command Matrix
+
+Say **`"Jarvis"`**, wait for *"Yes, how can I help you sir? Please speak"*, or type any command directly:
+
+| Category | Example Commands | System Action |
+| :--- | :--- | :--- |
+| **General Queries** | *"What is quantum computing?"*, *"Draft a quick email"* | Answers clearly in concise, spoken-friendly sentences |
+| **Screen Vision** | *"Explain this screen"*, *"What am I looking at?"*, *"Fix this error"* | Captures your screen and explains or troubleshoots what is visible |
+| **Web & Apps** | *"Open Google"*, *"Open YouTube"*, *"Open WhatsApp"*, *"Open Snipping Tool"* | Launches desktop app shortcuts or opens in your default browser |
+| **Window Control** | *"Close Chrome"*, *"Close Notepad"*, *"Close Visual Studio Code"* | Finds and closes matching open desktop windows |
+| **Music Vault** | *"Play believer"*, *"Play rise up"* | Opens your saved song URL from **Settings → Music Library** |
+| **Time & News** | *"What is the time?"*, *"Today's date"*, *"Read the news"* | Speaks live time/date or fetches top headlines *(when NewsAPI is set)* |
+| **Power Controls** | *"Shutdown"*, *"Shutdown PC"* | Closes Jarvis cleanly, or shuts down Windows in 5 seconds |
+
+<br/>
+
+<!-- COLLAPSIBLE DEVELOPER SECTION -->
+<details>
+<summary><b>🛠️ Developer Architecture & Building from Source (Click to Expand)</b></summary>
+<br/>
+
+### 1. Project File Structure
 ```text
 Mega Project 1 Jarvis/
-├── main.py                     # Core voice loop, wake-word listener & command router
-├── client.py                   # Google Gemini AI & multimodal screen-vision logic
-├── music_library_template.py   # Template for your song links (Rename to music_library.py!)
-├── My_API_template.py          # Template for your secret API keys (Rename to My_API.py!)
-├── main_packages_setup.txt     # All required Python libraries for installation
-└── README.md                   # Setup & usage guide
-```
-
----
-
-## 🎙️ Voice Command Cheatsheet
-
-Say **"Jarvis"**, wait for *"Yes, how can I help you sir?"* and *"Please speak"*, then say any command below:
-
-| Category | Voice Command | What Jarvis Does |
-| :--- | :--- | :--- |
-| **👁️ Screen Vision** | *"What am I looking at?"* / *"Explain this"* / *"Fix this error"* / *"Read this"* | Captures your screen and analyzes it with Gemini (`ask_gemini_with_screen`). |
-| **🧠 AI Assistant** | *Ask any general question* | Sends your prompt straight to Google Gemini (`ask_gemini`). |
-| **📰 Live News** | *"Tell me the news"* | Reads the top 3 **India** headlines and top 3 **World** headlines aloud. |
-| **🎵 Music Library** | *"Play `<song name>`"* | Looks up the song in `music_library.py` and opens it in your browser. |
-| **🌐 Web & Apps** | *"Open Google"* / *"Open YouTube"* / *"Open WhatsApp"* / *"Open Snipping Tool"* | Launches the requested website or desktop app. |
-| **❌ Window Control** | *"Close `<app name>`"* | Closes any open window matching that name (e.g., *"Close Chrome"*). |
-| **🕒 Time & Date** | *"What is the time?"* / *"What is today's date?"* | Speaks the current time or full date. |
-| **🛑 Exit & Power** | *"Shutdown"* / *"Shutdown PC"* | **"Shutdown"** closes VS Code & exits Jarvis. **"Shutdown PC"** turns off your PC in 5s! |
-
----
-
-## 🚀 Step-by-Step Setup Guide
-
-### Step 1: Clone & Install Dependencies
-Open your terminal in VS Code and run these commands in order:
-
-```bash
-# 1. Clone this private repository
-git clone <PASTE_REPO_URL_HERE>
-cd "Mega Project 1 Jarvis"
-
-# 2. Create and activate a virtual environment (Windows)
-python -m venv .venv
-.venv\Scripts\activate
-
-# 3. Install all required packages from main_packages_setup.txt
-pip install -r main_packages_setup.txt
-```
-
-> **💡 Windows Mic Tip:** If `PyAudio` gives an error during installation, run `pip install pipwin` followed by `pipwin install pyaudio`.
-
----
-
-### Step 2: Get Your Free API Keys 🔑
-For security, private API keys are excluded from GitHub. Generate your own free keys in ~2 minutes:
-
-<details>
-<summary><b>👉 Click to expand: 1. Get your Google AI Studio (Gemini) API Key</b></summary>
-<br>
-
-1. Visit **Google AI Studio** (`google.com`).
-2. Sign in with your Google account.
-3. Click **"Get API key"** → **"Create API key"** and copy the key.
-</details>
-
-<details>
-<summary><b>👉 Click to expand: 2. Get your NewsAPI Key</b></summary>
-<br>
-
-1. Visit **NewsAPI** (`newsapi.org`).
-2. Click **"Get API Key"** and register for a free developer account.
-3. Copy your API key from your account dashboard.
-</details>
-
----
-
-### Step 3: Rename Template Files & Add Your Details ⚙️
-Before running Jarvis, rename the **two template files** in the project folder so `main.py` and `client.py` can import them:
-
-1. **Configure API Keys:**
-   * Rename **`My_API_template.py`** → **`My_API.py`**
-   * Open `My_API.py` and paste your keys inside the quotes:
-     ```python
-     # My_API.py
-     GEMINI_API_KEY = "paste_your_google_ai_studio_key_here"
-     news_API = "paste_your_newsapi_key_here"
-     ```
-
-2. **Configure Your Music Library:**
-   * Rename **`music_library_template.py`** → **`music_library.py`**
-   * Open `music_library.py` and add your favorite song names (in lowercase) mapped to their YouTube links:
-     ```python
-     # music_library.py
-     music = {
-         "rise up": "https://youtube.com...",
-     }
-     ```
-
-*(Both `My_API.py` and `music_library.py` are ignored by Git so your keys and personal playlist stay private on your PC).*
-
----
-
-### Step 4: Quick Windows Shortcut Check 🖥️
-In `main.py`, a few commands open desktop shortcuts located under `C:\Users\MY PC\...`:
-* **YouTube** (`"open youtube"`)
-* **WhatsApp** (`"open whatsapp"`)
-* **Snipping Tool** (`"open snipping tool"`)
-
-If your Windows username is different from `MY PC`, simply update `MY PC` in `main.py` to your own Windows username (or replace `os.startfile(...)` with `webbrowser.open("https://youtube.com")`).
-
----
-
-## ▶️ How to Run Jarvis
-
-1. Make sure `(.venv)` is active in your terminal and your microphone/speakers are connected.
-2. Run:
-   ```bash
-   python main.py
-   ```
-3. Wait until you hear *"Initializing Jarvis"* and see **`Listening....`** in the terminal.
-4. Say **"Jarvis"** clearly and give your command!
-
----
-
-## 🛠️ Troubleshooting
-
-<details>
-<summary><b>News command says "Sorry, I could not fetch India news right now"</b></summary>
-<br>
-
-- Open `My_API.py` and verify that `news_API` is spelled with exact capitalization and has no extra spaces inside the quotes.
-- Make sure your PC is connected to the internet.
-</details>
-
-<details>
-<summary><b>FileNotFoundError when opening YouTube or WhatsApp</b></summary>
-<br>
-
-- Update the `C:\Users\MY PC\...` shortcut path in `main.py` to match your own Windows user folder name.
-</details>
-
-<details>
-<summary><b>Jarvis isn't detecting the wake word "Jarvis"</b></summary>
-<br>
-
-- Check the terminal output (`print(word)`) to see what the microphone picked up.
-- Speak clearly within 3 seconds after `Listening....` appears.
-</details>
-
----
-
-<div align="center">
-
-
-
-<br>
-Built with Python • Private  Edition
-
-
-</div>
+├── ui.py                   # CustomTkinter Arc-Reactor HUD, Settings Modal & Hardware Checks
+├── main.py                 # Wake-word voice loop, TTS engine & command router
+├── client.py               # Dynamic Gemini client & multimodal screen-capture module
+├── config_manager.py       # Persistent JSON settings manager (auto-creates config.json)
+├── jarvis.ico              # Custom multi-resolution Arc-Reactor application icon
+└── main_packages_setup.txt # Python package dependencies

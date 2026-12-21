@@ -1,14 +1,14 @@
-import sys
 import os
+import sys
 import socket
 import threading
 import tkinter as tk
+from tkinter import filedialog
 import customtkinter as ctk
 import speech_recognition as sr
 import pyttsx3
-
 from config_manager import load_config, save_config
-from main import run_voice_loop, processcommand
+from main import run_voice_loop, processcommand, DISCOVERED_APPS
 
 ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
@@ -26,7 +26,6 @@ RED_ALERT = "#EF4444"
 TEXT_MAIN = "#F1F5F9"
 TEXT_SUB = "#94A3B8"
 
-
 class JarvisDesktopApp(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -39,12 +38,14 @@ class JarvisDesktopApp(ctk.CTk):
                 self.after(250, lambda: self.iconbitmap(icon_path))
             except Exception:
                 pass
-        self.geometry("760x660")
-        self.minsize(680, 580)
+
+        self.geometry("780x670")
+        self.minsize(700, 580)
         self.configure(fg_color=BG_DEEP)
 
         self.config_data = load_config()
         self.stop_event = threading.Event()
+        self.app_closing = threading.Event()
         self.voice_thread = None
         self.is_running = False
 
@@ -54,10 +55,10 @@ class JarvisDesktopApp(ctk.CTk):
         self.reactor_color = CYAN_GLOW
         self.core_state = "IDLE"
 
-        # Hardware Check State
+        # Hardware & Network State
         self.mic_available = True
         self.speaker_available = True
-        self.net_available = True
+        self.net_available = None
         self.user_confirmed_continue = False
 
         self._build_ui()
@@ -73,13 +74,11 @@ class JarvisDesktopApp(ctk.CTk):
         )
         header.pack(fill="x", padx=22, pady=(18, 12))
 
-        # Left: Animated Arc Reactor Canvas
         self.reactor_canvas = tk.Canvas(
             header, width=76, height=76, bg=PANEL_BG, highlightthickness=0
         )
         self.reactor_canvas.pack(side="left", padx=(16, 12), pady=12)
 
-        # Center: Title & Subtitle
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="y", pady=14)
 
@@ -92,12 +91,11 @@ class JarvisDesktopApp(ctk.CTk):
 
         ctk.CTkLabel(
             title_box,
-            text="Local Desktop Voice & System Assistant",
+            text=f"Local Desktop Voice & System Assistant  •  {len(DISCOVERED_APPS)} Apps Indexed",
             font=("Segoe UI", 13),
             text_color=TEXT_SUB
         ).pack(anchor="w", pady=(2, 0))
 
-        # Right: Settings Button
         self.settings_btn = ctk.CTkButton(
             header,
             text="⚙️ Settings",
@@ -133,7 +131,6 @@ class JarvisDesktopApp(ctk.CTk):
         )
         self.status_label.pack(side="left", pady=10)
 
-        # Hardware Indicators (Right Side)
         hw_frame = ctk.CTkFrame(telemetry_bar, fg_color="transparent")
         hw_frame.pack(side="right", padx=16)
 
@@ -152,7 +149,7 @@ class JarvisDesktopApp(ctk.CTk):
         )
         self.net_badge.pack(side="left", padx=8)
 
-        # --- HARDWARE WARNING BANNER (Hidden unless a device is missing) ---
+        # --- HARDWARE WARNING BANNER ---
         self.warning_banner = ctk.CTkFrame(
             self, fg_color="#2A1215", corner_radius=12, border_width=1, border_color=RED_ALERT
         )
@@ -206,10 +203,10 @@ class JarvisDesktopApp(ctk.CTk):
         )
         self.chat_box.pack(fill="both", expand=True, padx=22, pady=8)
 
-        # Configure color tags on the underlying text widget for easy scanning
         self.chat_box._textbox.tag_config("jarvis_tag", foreground=CYAN_BRIGHT, font=("Segoe UI", 14, "bold"))
         self.chat_box._textbox.tag_config("user_tag", foreground=EMERALD_GLOW, font=("Segoe UI", 14, "bold"))
         self.chat_box._textbox.tag_config("system_tag", foreground=TEXT_SUB, font=("Segoe UI", 13, "bold"))
+        self.chat_box._textbox.tag_config("online_tag", foreground=EMERALD_GLOW, font=("Segoe UI", 13, "bold"))
         self.chat_box._textbox.tag_config("alert_tag", foreground="#FCA5A5", font=("Segoe UI", 13, "bold"))
         self.chat_box.configure(state="disabled")
 
@@ -219,7 +216,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         self.cmd_entry = ctk.CTkEntry(
             input_row,
-            placeholder_text="Type a command (e.g., 'time', 'open youtube', 'explain this screen')...",
+            placeholder_text="Type a command (e.g., 'open chrome', 'close spotify', 'explain this screen')...",
             height=42,
             corner_radius=10,
             fg_color=CARD_BG,
@@ -278,8 +275,11 @@ class JarvisDesktopApp(ctk.CTk):
         )
         self.clear_btn.pack(side="right")
 
-    # --- FUTURISTIC ARC-REACTOR ANIMATION ---
+    # --- ARC-REACTOR ANIMATION ---
     def _animate_reactor(self):
+        if self.app_closing.is_set():
+            return
+
         self.reactor_canvas.delete("all")
         cx, cy = 38, 38
 
@@ -312,35 +312,40 @@ class JarvisDesktopApp(ctk.CTk):
 
         self.after(55, self._animate_reactor)
 
-    # --- STARTUP & HARDWARE DIAGNOSTICS ---
-    def _startup_sequence(self):
-        self.log_message("System", "Checking microphone, audio output, and internet connection...")
-        threading.Thread(target=self._run_system_diagnostics, daemon=True).start()
+    # --- HARDWARE & NETWORK CHECKS ---
+    def _check_internet(self) -> bool:
+        try:
+            socket.create_connection(("8.8.8.8", 53), timeout=1.5).close()
+            return True
+        except OSError:
+            return False
 
-    def _run_system_diagnostics(self):
-        mic_ok = False
+    def _check_microphone(self) -> bool:
         try:
             mics = sr.Microphone.list_microphone_names()
             if mics:
                 with sr.Microphone() as _:
-                    mic_ok = True
+                    return True
         except Exception:
-            mic_ok = False
+            pass
+        return False
 
-        speaker_ok = False
+    def _check_speakers(self) -> bool:
         try:
             engine = pyttsx3.init()
             engine.stop()
-            speaker_ok = True
+            return True
         except Exception:
-            speaker_ok = False
+            return False
 
-        net_ok = False
-        try:
-            socket.create_connection(("8.8.8.8", 53), timeout=1.5).close()
-            net_ok = True
-        except OSError:
-            net_ok = False
+    def _startup_sequence(self):
+        self.log_message("System", f"Indexed {len(DISCOVERED_APPS)} desktop & Start Menu applications. Checking hardware...")
+        threading.Thread(target=self._run_system_diagnostics, daemon=True).start()
+
+    def _run_system_diagnostics(self):
+        mic_ok = self._check_microphone()
+        speaker_ok = self._check_speakers()
+        net_ok = self._check_internet()
 
         self.mic_available = mic_ok
         self.speaker_available = speaker_ok
@@ -385,7 +390,54 @@ class JarvisDesktopApp(ctk.CTk):
             if not self.config_data.get("Gemini_API"):
                 self.open_settings(first_run=True)
 
+            threading.Thread(target=self._monitor_system_loop, daemon=True).start()
+
         self.after(0, _apply_results)
+
+    def _monitor_system_loop(self):
+        """Continuously monitors internet state (and re-checks missing mic) in the background."""
+        while not self.app_closing.is_set():
+            self.app_closing.wait(4.0)
+            if self.app_closing.is_set():
+                break
+
+            # 1. Monitor Internet Reconnection / Disconnection
+            current_net = self._check_internet()
+            if self.net_available is not None and current_net != self.net_available:
+                self.net_available = current_net
+
+                def _on_net_change(is_online=current_net):
+                    self.net_badge.configure(
+                        text="Net: Online" if is_online else "Net: Offline",
+                        text_color=EMERALD_GLOW if is_online else RED_ALERT
+                    )
+                    if is_online:
+                        self.log_message(
+                            "Network Status",
+                            "You are now connected to the internet (Online)! All voice and cloud features are active."
+                        )
+                        if self.mic_available and self.speaker_available:
+                            self.warning_banner.pack_forget()
+                    else:
+                        self.log_message(
+                            "System Alert",
+                            "Internet connection lost (Offline). Local commands (time, date, open/close apps) still work."
+                        )
+
+                self.after(0, _on_net_change)
+
+            # 2. Re-check Microphone if it was missing at startup
+            if not self.mic_available:
+                if self._check_microphone():
+                    self.mic_available = True
+
+                    def _on_mic_connected():
+                        self.mic_badge.configure(text="Mic: Online", text_color=EMERALD_GLOW)
+                        self.log_message("Network Status", "Microphone detected and online! Voice listening is now ready.")
+                        if self.speaker_available and self.net_available:
+                            self.warning_banner.pack_forget()
+
+                    self.after(0, _on_mic_connected)
 
     def _acknowledge_warning(self):
         self.user_confirmed_continue = True
@@ -394,13 +446,20 @@ class JarvisDesktopApp(ctk.CTk):
 
     # --- THREAD-SAFE UI CALLBACKS ---
     def log_message(self, sender: str, message: str):
+        if self.app_closing.is_set():
+            return
+
         def _append():
+            if not self.winfo_exists():
+                return
             self.chat_box.configure(state="normal")
             lower_sender = sender.lower()
             if "jarvis" in lower_sender:
                 tag = "jarvis_tag"
             elif "you" in lower_sender:
                 tag = "user_tag"
+            elif "network" in lower_sender:
+                tag = "online_tag"
             elif "alert" in lower_sender:
                 tag = "alert_tag"
             else:
@@ -414,7 +473,12 @@ class JarvisDesktopApp(ctk.CTk):
         self.after(0, _append)
 
     def update_status(self, text: str, color: str = CYAN_GLOW):
+        if self.app_closing.is_set():
+            return
+
         def _update():
+            if not self.winfo_exists():
+                return
             self.status_label.configure(text=text)
             self.status_dot.configure(text_color=color)
             self.reactor_color = color
@@ -486,12 +550,6 @@ class JarvisDesktopApp(ctk.CTk):
         if not text:
             return
 
-        self.config_data = load_config()
-        if not self.config_data.get("Gemini_API"):
-            self.log_message("System", "Please enter your API Key in Settings first.")
-            self.open_settings(first_run=True)
-            return
-
         self.cmd_entry.delete(0, "end")
         self.log_message("You", text)
 
@@ -505,22 +563,23 @@ class JarvisDesktopApp(ctk.CTk):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    # --- SETTINGS MODAL (API KEYS + MUSIC LIBRARY) ---
+    # --- SETTINGS MODAL (API KEYS + CUSTOM SHORTCUTS + MUSIC LIBRARY) ---
     def open_settings(self, first_run: bool = False):
         self.config_data = load_config()
 
         win = ctk.CTkToplevel(self)
         win.title("J.A.R.V.I.S. Settings")
-        win.geometry("510x455")
+        win.geometry("550x480")
         win.resizable(False, False)
         win.configure(fg_color=BG_DEEP)
         win.transient(self)
         win.grab_set()
 
-        tabview = ctk.CTkTabview(win, width=470, height=350, fg_color=PANEL_BG)
+        tabview = ctk.CTkTabview(win, width=510, height=375, fg_color=PANEL_BG)
         tabview.pack(padx=20, pady=(15, 10))
 
         api_tab = tabview.add("API Keys")
+        shortcuts_tab = tabview.add("Custom Shortcuts")
         music_tab = tabview.add("Music Library")
 
         # === TAB 1: API KEYS ===
@@ -540,7 +599,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         gemini_entry = ctk.CTkEntry(
             api_tab,
-            width=430,
+            width=470,
             height=36,
             show="*",
             placeholder_text="Paste your Google Studio Gemini API Key..."
@@ -556,7 +615,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         news_entry = ctk.CTkEntry(
             api_tab,
-            width=430,
+            width=470,
             height=36,
             show="*",
             placeholder_text="Optional: Paste NewsAPI.org key here..."
@@ -582,19 +641,110 @@ class JarvisDesktopApp(ctk.CTk):
         status_msg = ctk.CTkLabel(api_tab, text="", font=("Segoe UI", 12), text_color=RED_ALERT)
         status_msg.pack(pady=4)
 
-        # === TAB 2: MUSIC LIBRARY ===
-        working_music = dict(self.config_data.get("music", {}))
+        # === TAB 2: CUSTOM SHORTCUTS (URL OR LOCAL APP PATH) ===
+        working_shortcuts = dict(self.config_data.get("custom_shortcuts") or {})
+
+        ctk.CTkLabel(
+            shortcuts_tab,
+            text="Add a command name + Website URL or App File Path (say 'open [name]' or 'close [name]'):",
+            font=("Segoe UI", 12),
+            text_color=TEXT_SUB
+        ).pack(anchor="w", padx=8, pady=(4, 6))
+
+        sc_row = ctk.CTkFrame(shortcuts_tab, fg_color="transparent")
+        sc_row.pack(fill="x", padx=8, pady=(0, 8))
+
+        sc_name_entry = ctk.CTkEntry(sc_row, width=130, height=34, placeholder_text="Command name")
+        sc_name_entry.pack(side="left", padx=(0, 5))
+
+        sc_target_entry = ctk.CTkEntry(sc_row, width=215, height=34, placeholder_text="https://... or C:\\Path\\app.exe")
+        sc_target_entry.pack(side="left", padx=(0, 5))
+
+        def browse_app_file():
+            file_path = filedialog.askopenfilename(
+                parent=win,
+                title="Select Application or Shortcut",
+                filetypes=[("Applications & Shortcuts", "*.exe;*.lnk;*.bat;*.url"), ("All Files", "*.*")]
+            )
+            if file_path:
+                sc_target_entry.delete(0, "end")
+                sc_target_entry.insert(0, file_path)
+                if not sc_name_entry.get().strip():
+                    auto_name = os.path.splitext(os.path.basename(file_path))[0].lower()
+                    sc_name_entry.insert(0, auto_name)
+
+        ctk.CTkButton(
+            sc_row, text="Browse", width=65, height=34, fg_color="#1E293B", hover_color="#334155",
+            command=browse_app_file
+        ).pack(side="left", padx=(0, 5))
+
+        sc_scroll = ctk.CTkScrollableFrame(shortcuts_tab, height=205, fg_color=CARD_BG)
+        sc_scroll.pack(fill="both", expand=True, padx=8, pady=4)
+
+        def refresh_shortcut_list():
+            for widget in sc_scroll.winfo_children():
+                widget.destroy()
+
+            if not working_shortcuts:
+                ctk.CTkLabel(
+                    sc_scroll,
+                    text="No custom shortcuts yet. Add any URL or .exe path above!",
+                    text_color=TEXT_SUB
+                ).pack(pady=20)
+                return
+
+            for cmd_name, target_path in list(working_shortcuts.items()):
+                row = ctk.CTkFrame(sc_scroll, fg_color="#1E293B", corner_radius=8)
+                row.pack(fill="x", pady=3, padx=2)
+
+                short_target = target_path if len(target_path) <= 34 else "..." + target_path[-31:]
+                ctk.CTkLabel(
+                    row,
+                    text=f"⚡ {cmd_name}  →  {short_target}",
+                    font=("Segoe UI", 12, "bold"),
+                    anchor="w"
+                ).pack(side="left", padx=10, pady=6)
+
+                def remove_shortcut(key_to_remove=cmd_name):
+                    working_shortcuts.pop(key_to_remove, None)
+                    refresh_shortcut_list()
+
+                ctk.CTkButton(
+                    row,
+                    text="✕",
+                    width=28,
+                    height=26,
+                    fg_color=RED_ALERT,
+                    hover_color="#B91C1C",
+                    command=remove_shortcut
+                ).pack(side="right", padx=6, pady=4)
+
+        def add_shortcut():
+            c_name = sc_name_entry.get().lower().strip()
+            c_target = sc_target_entry.get().strip().strip('"')
+            if not c_name or not c_target:
+                return
+            working_shortcuts[c_name] = c_target
+            sc_name_entry.delete(0, "end")
+            sc_target_entry.delete(0, "end")
+            refresh_shortcut_list()
+
+        ctk.CTkButton(sc_row, text="Add", width=55, height=34, command=add_shortcut).pack(side="right")
+        refresh_shortcut_list()
+
+        # === TAB 3: MUSIC LIBRARY ===
+        working_music = dict(self.config_data.get("music") or {})
 
         add_row = ctk.CTkFrame(music_tab, fg_color="transparent")
         add_row.pack(fill="x", padx=8, pady=(6, 8))
 
-        song_name_entry = ctk.CTkEntry(add_row, width=145, height=34, placeholder_text="Song name")
+        song_name_entry = ctk.CTkEntry(add_row, width=155, height=34, placeholder_text="Song name")
         song_name_entry.pack(side="left", padx=(0, 6))
 
-        song_url_entry = ctk.CTkEntry(add_row, width=215, height=34, placeholder_text="YouTube URL")
+        song_url_entry = ctk.CTkEntry(add_row, width=240, height=34, placeholder_text="YouTube URL")
         song_url_entry.pack(side="left", padx=(0, 6))
 
-        songs_scroll = ctk.CTkScrollableFrame(music_tab, height=205, fg_color=CARD_BG)
+        songs_scroll = ctk.CTkScrollableFrame(music_tab, height=225, fg_color=CARD_BG)
         songs_scroll.pack(fill="both", expand=True, padx=8, pady=4)
 
         def refresh_song_list():
@@ -634,14 +784,13 @@ class JarvisDesktopApp(ctk.CTk):
             s_name = song_name_entry.get().lower().strip()
             s_url = song_url_entry.get().strip()
             if not s_name or not s_url:
-                status_msg.configure(text="Enter both a song name and a URL.")
                 return
             working_music[s_name] = s_url
             song_name_entry.delete(0, "end")
             song_url_entry.delete(0, "end")
             refresh_song_list()
 
-        ctk.CTkButton(add_row, text="Add", width=65, height=34, command=add_song).pack(side="right")
+        ctk.CTkButton(add_row, text="Add", width=70, height=34, command=add_song).pack(side="right")
         refresh_song_list()
 
         # === SAVE BUTTON ===
@@ -653,7 +802,7 @@ class JarvisDesktopApp(ctk.CTk):
                 status_msg.configure(text="Gemini API Key is required!")
                 return
 
-            self.config_data = save_config(g_key, n_key, working_music)
+            self.config_data = save_config(g_key, n_key, working_music, working_shortcuts)
             self.log_message("System", "Settings saved and applied.")
             win.destroy()
 
@@ -671,9 +820,9 @@ class JarvisDesktopApp(ctk.CTk):
         ).pack(pady=(2, 12))
 
     def on_close(self):
+        self.app_closing.set()
         self.stop_event.set()
-        self.after(0, self.destroy)
-
+        self.after(0, lambda: self.destroy() if self.winfo_exists() else None)
 
 if __name__ == "__main__":
     app = JarvisDesktopApp()

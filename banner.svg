@@ -1,0 +1,73 @@
+<svg width="1000" height="220" viewBox="0 0 1000 220" xmlns="http://w3.org">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#020617">
+        <animate attributeName="stop-color" values="#020617;#0f172a;#020617" dur="6s" repeatCount="indefinite" />
+      </stop>
+      <stop offset="50%" stop-color="#0369a1">
+        <animate attributeName="stop-color" values="#0369a1;#0284c7;#0369a1" dur="6s" repeatCount="indefinite" />
+      </stop>
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+
+    <linearGradient id="cyanLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#020617" stop-opacity="0" />
+      <stop offset="50%" stop-color="#00f0ff" stop-opacity="1" />
+      <stop offset="100%" stop-color="#020617" stop-opacity="0" />
+    </linearGradient>
+
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="3.5" result="coloredBlur"/>
+      <feMerge>
+        <feMergeNode in="coloredBlur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Deep Space Gradient Background -->
+  <rect width="1000" height="220" rx="16" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="2" />
+
+  <!-- Subtle Sci-Fi Grid Lines -->
+  <g stroke="#38bdf8" stroke-opacity="0.08" stroke-width="1">
+    <line x1="0" y1="55" x2="1000" y2="55" />
+    <line x1="0" y1="110" x2="1000" y2="110" />
+    <line x1="0" y1="165" x2="1000" y2="165" />
+    <line x1="200" y1="0" x2="200" y2="220" />
+    <line x1="500" y1="0" x2="500" y2="220" />
+    <line x1="800" y1="0" x2="800" y2="220" />
+  </g>
+
+  <!-- Pulsing Arc-Reactor Ring (Left) -->
+  <circle cx="130" cy="110" r="54" fill="none" stroke="#00f0ff" stroke-width="2" stroke-opacity="0.4" />
+  <circle cx="130" cy="110" r="42" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="18 10">
+    <animateTransform attributeName="transform" type="rotate" from="0 130 110" to="360 130 110" dur="12s" repeatCount="indefinite" />
+  </circle>
+  <circle cx="130" cy="110" r="22" fill="#00f0ff" filter="url(#glow)">
+    <animate attributeName="r" values="20;25;20" dur="2.5s" repeatCount="indefinite" />
+  </circle>
+  <circle cx="130" cy="110" r="9" fill="#020617" />
+
+  <!-- Main Title -->
+  <text x="220" y="102" font-family="Segoe UI, Arial, sans-serif" font-size="54" font-weight="bold" fill="#ffffff" letter-spacing="6" filter="url(#glow)">
+    J.A.R.V.I.S.
+  </text>
+
+  <!-- Subtitle -->
+  <text x="222" y="138" font-family="Consolas, monospace" font-size="16" font-weight="bold" fill="#00f0ff" letter-spacing="2">
+    LOCAL DESKTOP VOICE &amp; SYSTEM ASSISTANT  •  v2.0.0
+  </text>
+
+  <!-- Status Pills -->
+  <rect x="222" y="158" width="145" height="26" rx="13" fill="#0f172a" stroke="#00f0ff" stroke-width="1" />
+  <text x="294" y="175" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="bold" fill="#e2e8f0">⚡ 1-Click EXE</text>
+
+  <rect x="380" y="158" width="160" height="26" rx="13" fill="#0f172a" stroke="#10b981" stroke-width="1" />
+  <text x="460" y="175" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="bold" fill="#10b981">🎙️ Voice + Text</text>
+
+  <rect x="553" y="158" width="165" height="26" rx="13" fill="#0f172a" stroke="#38bdf8" stroke-width="1" />
+  <text x="635" y="175" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="12" font-weight="bold" fill="#38bdf8">👁️ Screen Vision</text>
+
+  <!-- Glowing Bottom Scanner Line -->
+  <rect x="40" y="206" width="920" height="3" fill="url(#cyanLine)" />
+</svg>

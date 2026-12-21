@@ -1,29 +1,8 @@
-<!-- FUTURISTIC ANIMATED GRADIENT HEADER BANNER -->
 <div align="center">
-  <img src="https://vercel.app" width="100%" />
-</div>
-
-<!-- ANIMATED TYPING TELEMETRY SUBHEADER -->
-<div align="center">
-  <a href="https://git.io">
-    <img src="https://demolab.com" alt="Typing SVG" />
-  </a>
+  <img src="./banner.svg" width="100%" alt="J.A.R.V.I.S. Local Assistant Banner" />
 </div>
 
 <br/>
-
-<!-- FUTURISTIC GLOW BADGES -->
-<div align="center">
-  <img src="https://shields.io" />
-  <img src="https://shields.io" />
-  <img src="https://shields.io" />
-  <img src="https://shields.io" />
-</div>
-
-<br/>
-
-<!-- ANIMATED GRADIENT DIVIDER -->
-<img src="https://vercel.app" width="100%" />
 
 ## 🌌 System Overview
 
@@ -45,17 +24,14 @@
 
 <br/>
 
-<!-- ANIMATED GRADIENT DIVIDER -->
-<img src="https://vercel.app" width="100%" />
-
-## 🚀 Quick Start (One-Click Setup)
+## 🚀 Quick Start (For Non-Programmers — One-Click Setup)
 
 If you have **`Jarvis.exe`**, you do **not** need Python, VS Code, or any terminal commands:
 
 1. **Launch:** Double-click **`Jarvis.exe`** *(if Windows SmartScreen shows a prompt, click **More info → Run anyway**)*.
 2. **First-Time Activation:** The **Settings** window opens automatically on first launch:
-   * Paste your **Gemini API Key** *(Required)* — get a free key from [Google AI Studio](https://google.com).
-   * Paste your **NewsAPI Key** *(Optional — leave blank if not needed)* from [NewsAPI.org](https://newsapi.org).
+   * Paste your **Gemini API Key** *(Required)* — get a free key from Google AI Studio (`google.com`).
+   * Paste your **NewsAPI Key** *(Optional — leave blank if not needed)* from NewsAPI (`newsapi.org`).
 3. **Engage:** Click **Save & Apply**, then click **🎙️ Start Listening** (or type a command in the bottom bar).
 
 > 💡 **Want to update keys or add songs later?** Click **⚙️ Settings** in the top-right corner of the HUD anytime—updates apply instantly without restarting!
@@ -78,7 +54,6 @@ Say **`"Jarvis"`**, wait for *"Yes, how can I help you sir? Please speak"*, or t
 
 <br/>
 
-<!-- COLLAPSIBLE DEVELOPER SECTION -->
 <details>
 <summary><b>🛠️ Developer Architecture & Building from Source (Click to Expand)</b></summary>
 <br/>
@@ -91,4 +66,5 @@ Mega Project 1 Jarvis/
 ├── client.py               # Dynamic Gemini client & multimodal screen-capture module
 ├── config_manager.py       # Persistent JSON settings manager (auto-creates config.json)
 ├── jarvis.ico              # Custom multi-resolution Arc-Reactor application icon
+├── banner.svg              # Animated gradient HUD header for README
 └── main_packages_setup.txt # Python package dependencies

@@ -24,7 +24,7 @@
 
 <br/>
 
-## 🚀 Quick Start (For Non-Programmers — One-Click Setup)
+## 🚀 Quick Start (One-Click Setup)
 
 If you have **`Jarvis.exe`**, you do **not** need Python, VS Code, or any terminal commands:
 

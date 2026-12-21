@@ -1,9 +1,12 @@
+import sys
+import os
 import socket
 import threading
 import tkinter as tk
 import customtkinter as ctk
 import speech_recognition as sr
 import pyttsx3
+
 from config_manager import load_config, save_config
 from main import run_voice_loop, processcommand
 
@@ -29,6 +32,13 @@ class JarvisDesktopApp(ctk.CTk):
         super().__init__()
 
         self.title("J.A.R.V.I.S. Local Assistant")
+        icon_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "jarvis.ico")
+        if os.path.exists(icon_path):
+            try:
+                self.iconbitmap(icon_path)
+                self.after(250, lambda: self.iconbitmap(icon_path))
+            except Exception:
+                pass
         self.geometry("760x660")
         self.minsize(680, 580)
         self.configure(fg_color=BG_DEEP)

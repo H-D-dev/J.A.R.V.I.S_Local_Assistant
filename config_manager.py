@@ -14,12 +14,10 @@ CONFIG_PATH = os.path.join(get_app_dir(), "config.json")
 DEFAULT_CONFIG = {
     "Gemini_API": "",
     "news_API": "",
-    "music": {
-        "believer": "https://youtube.com",
-        "rise up": "https://youtube.com"
-    },
+    "music": {},
     "custom_shortcuts": {}
 }
+
 
 def _read_existing_file() -> dict | None:
     """Safely reads config.json directly without triggering save_config."""

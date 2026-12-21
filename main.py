@@ -84,13 +84,17 @@ def _best_match(query: str, candidates: list[str], cutoff: float = 0.62) -> str 
     return matches[0] if matches else None
 
 def _normalize_command(raw_cmd: str) -> str:
-    """Cleans repeated typo characters, splits stuck verbs, and fixes misspelled verbs."""
+   
     cleaned = re.sub(r"\s+", " ", raw_cmd.lower().strip())
     if not cleaned:
         return ""
 
     # Collapse 3+ repeated letters (e.g., "goooogle" -> "google", "oopen" -> "open")
     collapsed = re.sub(r"(.)\1{2,}", r"\1\1", cleaned)
+
+    # Catch multi-word shutdown typos like "shtut down", "shut sown", "shutt down"
+    if _best_match(collapsed, ["shutdown", "shut down", "close jarvis"], cutoff=0.72):
+        return "shutdown"
 
     # Split stuck-together commands like "opengoogle" or "closechrome"
     for prefix in ("open", "close", "play"):
@@ -108,6 +112,7 @@ def _normalize_command(raw_cmd: str) -> str:
     if matched_verb:
         return f"{matched_verb} {rest}".strip()
     return collapsed
+
 
 def _is_unintelligible(text: str) -> bool:
     """Detects random keyboard mash or completely garbled speech with no real words."""
@@ -155,7 +160,7 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
     ]
     closed_any = False
 
-    # 1. Direct substring match on open window titles
+    # Direct substring match on open window titles
     for win in all_windows:
         w_title_lower = win.title.lower()
         if any(term in w_title_lower for term in search_terms):
@@ -165,7 +170,7 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
             except Exception:
                 pass
 
-    # 2. Fuzzy match against window title segments (split by " - ") if direct match found nothing
+    #  Fuzzy match against window title segments 
     if not closed_any and all_windows:
         segment_to_win = {}
         for win in all_windows:
@@ -220,13 +225,16 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         speak("Thank you sir for using me, have a nice day. System shut down successful.", on_log)
         for window in gw.getAllWindows():
             if "visual studio code" in window.title.lower():
-                window.close()
+                try:
+                    window.close()
+                except Exception:
+                    pass
         if on_shutdown:
             on_shutdown()
-        else:
-            os._exit(0)
+        os._exit(0)
 
-    # --- 2. UNIVERSAL OPEN COMMAND ---
+
+    #  UNIVERSAL OPEN COMMAND 
     elif cmd == "open" or cmd.startswith("open "):
         target_query = cmd.removeprefix("open").strip()
         if not target_query:
@@ -262,7 +270,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         else:
             speak(f"Sorry, I couldn't find an app or shortcut matching {target_query}.", on_log)
 
-    # --- 3. UNIVERSAL CLOSE COMMAND ---
+    # UNIVERSAL CLOSE COMMAND 
     elif cmd == "close" or cmd.startswith("close "):
         app_query = cmd.removeprefix("close").strip()
         if not app_query:
@@ -274,7 +282,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         matched_known = _best_match(app_query, all_known, cutoff=0.65)
         closing_app(matched_known or app_query, custom_shortcuts=custom_shortcuts, on_log=on_log)
 
-    # --- 4. PLAY MUSIC ---
+    #  PLAY MUSIC 
     elif cmd == "play" or cmd.startswith("play "):
         song_query = cmd.removeprefix("play").strip()
         if not song_query:
@@ -289,7 +297,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         else:
             speak(f"The song {song_query} is not in your library. You can add it in Settings.", on_log)
 
-    # --- 5. NEWS BRIEFINGS ---
+    # NEWS HEADLINES
     elif "news" in cmd:
         newsapi = config.get("news_API", "").strip()
         if not newsapi:

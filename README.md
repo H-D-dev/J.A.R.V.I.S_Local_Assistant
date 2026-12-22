@@ -37,7 +37,7 @@
 
 ## 🚀 Quick Start (One-Click Setup)
 
-1. **Launch:** Double-click **`Jarvis.exe`** *(if Windows SmartScreen prompts you, click **More info → Run anyway**)*.
+1. **Launch:**Go to the Releases section on the right-hand side and click **`Jarvis.exe`** under Assets.*(if Windows SmartScreen prompts you, click **More info → Run anyway**)*.
 2. **First-Time Activation:** The **Settings** window opens automatically on first launch:
    * Paste your **Gemini API Key** *(Required)* from Google AI Studio (`google.com`).
    * Paste your **NewsAPI Key** *(Optional — leave blank if not needed)* from NewsAPI (`newsapi.org`).

@@ -194,7 +194,7 @@ def _detect_editor_action(cmd: str) -> str | None:
     ]):
         return "fix_code"
 
-    # Mode 2A: Solve ALL questions shown on screen (with typo tolerance like "slove all tte questions")
+    # Mode 2A: Solve ALL questions shown on screen
     if any(w in cmd for w in ["question", "questions"]) and any(
         w in cmd for w in ["all", "every", "each", "both"]
     ) and any(
@@ -208,59 +208,23 @@ def _detect_editor_action(cmd: str) -> str | None:
     ):
         return "solve_single"
 
-    # Mode 3: Draft / type text at the cursor with a 5-second placement window
-    if any(p in cmd for p in [
+    # Mode 3: Draft / type text into the active editor
+    write_triggers = [
         "write it", "type it", "paste it", "write this", "type this",
+        "and write", "and type", "and paste",
         "draft an email", "draft the email", "write an email", "write the email",
-        "in the editor", "in notepad", "in vs code", "at the cursor"
-    ]) or (cmd.startswith(("write ", "type ", "draft ")) and any(w in cmd for w in ["email", "essay", "paragraph", "about", "letter", "note", "code"])):
+        "in the editor", "in notepad", "in vs code", "in word", "at the cursor", "on screen"
+    ]
+    if any(p in cmd for p in write_triggers):
+        return "write_text"
+
+    if cmd.startswith(("write ", "type ", "draft ")) and any(
+        w in cmd for w in ["email", "essay", "paragraph", "about", "letter", "note", "code", "story", "article"]
+    ):
         return "write_text"
 
     return None
 
-def _focus_target_editor(click_center: bool = True):
-    """Finds the visible editor/document window beneath Jarvis, activates it, and focuses its text area."""
-    editor_keywords = [
-        "visual studio code", "notepad", "idle", "pycharm", "sublime",
-        "word", "docs", "chrome", "edge", "brave", "firefox", "opera"
-    ]
-    candidates = [
-        w for w in gw.getAllWindows()
-        if w.title.strip()
-        and w.visible
-        and not w.isMinimized
-        and "j.a.r.v.i.s." not in w.title.lower()
-    ]
-
-    target_win = None
-    # 1. Prefer known code/text editors or browsers first
-    for win in candidates:
-        title_l = win.title.lower()
-        if any(k in title_l for k in editor_keywords):
-            target_win = win
-            break
-
-    # 2. Otherwise pick the top-most visible non-Jarvis window
-    if target_win is None and candidates:
-        target_win = candidates[0]
-
-    if target_win is not None:
-        try:
-            target_win.activate()
-            time.sleep(0.25)
-        except Exception:
-            pyautogui.hotkey("alt", "tab")
-            time.sleep(0.25)
-
-        if click_center and target_win.width > 100 and target_win.height > 100:
-            # Click safely inside the editor pane (slightly right of sidebar/line numbers)
-            click_x = target_win.left + int(target_win.width * 0.55)
-            click_y = target_win.top + int(target_win.height * 0.45)
-            pyautogui.click(click_x, click_y)
-            time.sleep(0.15)
-    else:
-        pyautogui.hotkey("alt", "tab")
-        time.sleep(0.25)
 
 def _paste_or_type_text(content: str):
     """Reliably pastes text via clipboard, with automatic direct-typing fallback."""
@@ -344,8 +308,7 @@ def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_sh
                 if not jarvis_wins or jarvis_wins[0].isMinimized:
                     break
 
-        # For write_text, keep existing cursor position (click_center=False); for code/solve, click editor pane
-        found_editor = _focus_target_editor(click_center=(mode != "write_text"))
+        found_editor = _focus_target_editor(click_center=True)
         if not found_editor:
             if on_show_ui:
                 on_show_ui()
@@ -457,7 +420,7 @@ def processcommand(
                 "fix_code": "overwrite the code in your editor with the fixed version",
                 "solve_all": "write the answers below all questions in your editor",
                 "solve_single": "write the answer below the question in your editor",
-                "write_text": "type the generated text at your cursor after a 5-second countdown"
+                "write_text": "type the generated text into your open editor"
             }
             desc = action_descriptions[editor_mode]
 

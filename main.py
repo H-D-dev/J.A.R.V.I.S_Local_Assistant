@@ -215,7 +215,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
     config = load_config()
     custom_shortcuts = config.get("custom_shortcuts", {})
 
-    # --- 1. POWER / SHUTDOWN COMMANDS ---
+    #  POWER / SHUTDOWN COMMANDS 
     if any(phrase in cmd for phrase in ["shutdown pc", "shut down pc", "shutdown computer", "shut down computer"]):
         speak("Shutting down your PC in 5 seconds. Goodbye sir.", on_log)
         os.system("shutdown /s /t 5")

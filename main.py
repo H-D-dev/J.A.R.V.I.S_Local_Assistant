@@ -227,7 +227,7 @@ def _detect_editor_action(cmd: str) -> str | None:
 
 
 def _paste_or_type_text(content: str):
-    """Reliably pastes text via clipboard, with automatic direct-typing fallback."""
+    """pastes text via clipboard, with automatic direct-typing fallback."""
     clipboard_ok = False
     try:
         pyperclip.copy(content)

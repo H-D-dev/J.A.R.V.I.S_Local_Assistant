@@ -26,12 +26,16 @@ RED_ALERT = "#EF4444"
 TEXT_MAIN = "#F1F5F9"
 TEXT_SUB = "#94A3B8"
 
+
 class JarvisDesktopApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
         self.title("J.A.R.V.I.S. Local Assistant")
-        icon_path = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))), "jarvis.ico")
+        icon_path = os.path.join(
+            getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))),
+            "jarvis.ico"
+        )
         if os.path.exists(icon_path):
             try:
                 self.iconbitmap(icon_path)
@@ -48,6 +52,9 @@ class JarvisDesktopApp(ctk.CTk):
         self.app_closing = threading.Event()
         self.voice_thread = None
         self.is_running = False
+
+        # Pending Auto-Write Permission Callback
+        self._pending_permission_callback = None
 
         # Arc Reactor Animation State
         self.pulse_step = 0
@@ -188,6 +195,56 @@ class JarvisDesktopApp(ctk.CTk):
             command=self._acknowledge_warning
         ).pack(side="right", padx=4, pady=8)
 
+        # --- AUTO-WRITE PERMISSION BANNER ---
+        self.perm_banner = ctk.CTkFrame(
+            self, fg_color="#0C2233", corner_radius=12, border_width=1, border_color=CYAN_BRIGHT
+        )
+
+        self.perm_label = ctk.CTkLabel(
+            self.perm_banner,
+            text="✍️ Allow Jarvis to write/overwrite text in your editor?",
+            font=("Segoe UI", 13, "bold"),
+            text_color="#E0F2FE"
+        )
+        self.perm_label.pack(side="left", padx=14, pady=10)
+
+        ctk.CTkButton(
+            self.perm_banner,
+            text="Cancel",
+            width=68,
+            height=30,
+            corner_radius=8,
+            fg_color="#334155",
+            hover_color="#475569",
+            font=("Segoe UI", 12, "bold"),
+            command=self._deny_permission
+        ).pack(side="right", padx=(4, 12), pady=8)
+
+        ctk.CTkButton(
+            self.perm_banner,
+            text="Always Allow (OK)",
+            width=135,
+            height=30,
+            corner_radius=8,
+            fg_color=EMERALD_GLOW,
+            hover_color="#059669",
+            text_color="#020617",
+            font=("Segoe UI", 12, "bold"),
+            command=lambda: self._grant_permission(always=True)
+        ).pack(side="right", padx=4, pady=8)
+
+        ctk.CTkButton(
+            self.perm_banner,
+            text="Allow Once",
+            width=95,
+            height=30,
+            corner_radius=8,
+            fg_color=CYAN_BTN,
+            hover_color="#0369A1",
+            font=("Segoe UI", 12, "bold"),
+            command=lambda: self._grant_permission(always=False)
+        ).pack(side="right", padx=4, pady=8)
+
         # --- CONVERSATION LOG ---
         self.chat_box = ctk.CTkTextbox(
             self,
@@ -216,7 +273,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         self.cmd_entry = ctk.CTkEntry(
             input_row,
-            placeholder_text="Type a command (e.g., 'open chrome', 'close spotify', 'explain this screen')...",
+            placeholder_text="Type a command (e.g., 'fix the code', 'solve all questions', 'write an email...')...",
             height=42,
             corner_radius=10,
             fg_color=CARD_BG,
@@ -274,6 +331,58 @@ class JarvisDesktopApp(ctk.CTk):
             command=self.clear_chat
         )
         self.clear_btn.pack(side="right")
+
+    # --- WINDOW HIDE/SHOW FOR UNOBSTRUCTED SCREEN CAPTURE & EDITOR FOCUS ---
+    def _hide_ui_for_editor(self):
+        if self.app_closing.is_set():
+            return
+        self.after(0, self.iconify)
+
+    def _show_ui_after_editor(self):
+        if self.app_closing.is_set():
+            return
+
+        def _restore():
+            if self.winfo_exists():
+                self.deiconify()
+                self.lift()
+
+        self.after(0, _restore)
+
+    # --- AUTO-WRITE PERMISSION HANDLERS ---
+    def request_auto_write_permission(self, action_desc: str, callback):
+        if self.app_closing.is_set():
+            return
+
+        def _show_banner():
+            self._pending_permission_callback = callback
+            self.perm_label.configure(text=f"✍️ Allow Jarvis to {action_desc}?")
+            self.perm_banner.pack(fill="x", padx=22, pady=(0, 8), before=self.chat_box)
+
+        self.after(0, _show_banner)
+
+    def _grant_permission(self, always: bool = False):
+        self.perm_banner.pack_forget()
+        if always:
+            cfg = load_config()
+            self.config_data = save_config(
+                cfg.get("Gemini_API", ""),
+                cfg.get("news_API", ""),
+                cfg.get("music") or {},
+                cfg.get("custom_shortcuts") or {},
+                allow_auto_write=True
+            )
+            self.log_message("System", "Permanent auto-write permission enabled (can be changed anytime in Settings).")
+
+        cb = self._pending_permission_callback
+        self._pending_permission_callback = None
+        if cb:
+            cb()
+
+    def _deny_permission(self):
+        self.perm_banner.pack_forget()
+        self._pending_permission_callback = None
+        self.log_message("System", "Editor write action cancelled.")
 
     # --- ARC-REACTOR ANIMATION ---
     def _animate_reactor(self):
@@ -395,13 +504,11 @@ class JarvisDesktopApp(ctk.CTk):
         self.after(0, _apply_results)
 
     def _monitor_system_loop(self):
-        """Continuously monitors internet state (and re-checks missing mic) in the background."""
         while not self.app_closing.is_set():
             self.app_closing.wait(4.0)
             if self.app_closing.is_set():
                 break
 
-            # 1. Monitor Internet Reconnection / Disconnection
             current_net = self._check_internet()
             if self.net_available is not None and current_net != self.net_available:
                 self.net_available = current_net
@@ -426,7 +533,6 @@ class JarvisDesktopApp(ctk.CTk):
 
                 self.after(0, _on_net_change)
 
-            # 2. Re-check Microphone if it was missing at startup
             if not self.mic_available:
                 if self._check_microphone():
                     self.mic_available = True
@@ -530,7 +636,15 @@ class JarvisDesktopApp(ctk.CTk):
             )
             self.voice_thread = threading.Thread(
                 target=run_voice_loop,
-                args=(self.stop_event, self.update_status, self.log_message, self.on_close),
+                args=(
+                    self.stop_event,
+                    self.update_status,
+                    self.log_message,
+                    self.on_close,
+                    self.request_auto_write_permission,
+                    self._hide_ui_for_editor,
+                    self._show_ui_after_editor
+                ),
                 daemon=True
             )
             self.voice_thread.start()
@@ -555,7 +669,14 @@ class JarvisDesktopApp(ctk.CTk):
 
         def _worker():
             self.update_status("Thinking...", AMBER_GLOW)
-            processcommand(text, on_log=self.log_message, on_shutdown=self.on_close)
+            processcommand(
+                text,
+                on_log=self.log_message,
+                on_shutdown=self.on_close,
+                on_request_permission=self.request_auto_write_permission,
+                on_hide_ui=self._hide_ui_for_editor,
+                on_show_ui=self._show_ui_after_editor
+            )
             if self.is_running:
                 self.update_status("Listening for 'Jarvis'...", CYAN_BRIGHT)
             else:
@@ -563,22 +684,23 @@ class JarvisDesktopApp(ctk.CTk):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    # --- SETTINGS MODAL (API KEYS + CUSTOM SHORTCUTS + MUSIC LIBRARY) ---
+    # --- SETTINGS MODAL ---
     def open_settings(self, first_run: bool = False):
         self.config_data = load_config()
 
         win = ctk.CTkToplevel(self)
         win.title("J.A.R.V.I.S. Settings")
-        win.geometry("550x480")
+        win.geometry("560x500")
         win.resizable(False, False)
         win.configure(fg_color=BG_DEEP)
         win.transient(self)
         win.grab_set()
 
-        tabview = ctk.CTkTabview(win, width=510, height=375, fg_color=PANEL_BG)
+        tabview = ctk.CTkTabview(win, width=520, height=395, fg_color=PANEL_BG)
         tabview.pack(padx=20, pady=(15, 10))
 
         api_tab = tabview.add("API Keys")
+        perm_tab = tabview.add("Permissions")
         shortcuts_tab = tabview.add("Custom Shortcuts")
         music_tab = tabview.add("Music Library")
 
@@ -599,7 +721,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         gemini_entry = ctk.CTkEntry(
             api_tab,
-            width=470,
+            width=480,
             height=36,
             show="*",
             placeholder_text="Paste your Google Studio Gemini API Key..."
@@ -615,7 +737,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         news_entry = ctk.CTkEntry(
             api_tab,
-            width=470,
+            width=480,
             height=36,
             show="*",
             placeholder_text="Optional: Paste NewsAPI.org key here..."
@@ -641,7 +763,37 @@ class JarvisDesktopApp(ctk.CTk):
         status_msg = ctk.CTkLabel(api_tab, text="", font=("Segoe UI", 12), text_color=RED_ALERT)
         status_msg.pack(pady=4)
 
-        # === TAB 2: CUSTOM SHORTCUTS (URL OR LOCAL APP PATH) ===
+        # === TAB 2: PERMISSIONS ===
+        ctk.CTkLabel(
+            perm_tab,
+            text="Editor Auto-Write & Code Overwrite Permissions",
+            font=("Segoe UI", 14, "bold"),
+            text_color=CYAN_GLOW
+        ).pack(anchor="w", padx=12, pady=(12, 6))
+
+        ctk.CTkLabel(
+            perm_tab,
+            text=(
+                "When enabled, Jarvis can automatically replace broken code, write answers\n"
+                "below questions on your screen, and type drafted text into open editors\n"
+                "without asking for confirmation every time."
+            ),
+            font=("Segoe UI", 12),
+            text_color=TEXT_SUB,
+            justify="left"
+        ).pack(anchor="w", padx=12, pady=(0, 14))
+
+        auto_write_var = ctk.BooleanVar(value=bool(self.config_data.get("allow_auto_write", False)))
+
+        ctk.CTkCheckBox(
+            perm_tab,
+            text="Always allow Jarvis to write & overwrite text/code in active editors",
+            variable=auto_write_var,
+            font=("Segoe UI", 13, "bold"),
+            text_color=TEXT_MAIN
+        ).pack(anchor="w", padx=12, pady=8)
+
+        # === TAB 3: CUSTOM SHORTCUTS ===
         working_shortcuts = dict(self.config_data.get("custom_shortcuts") or {})
 
         ctk.CTkLabel(
@@ -657,7 +809,7 @@ class JarvisDesktopApp(ctk.CTk):
         sc_name_entry = ctk.CTkEntry(sc_row, width=130, height=34, placeholder_text="Command name")
         sc_name_entry.pack(side="left", padx=(0, 5))
 
-        sc_target_entry = ctk.CTkEntry(sc_row, width=215, height=34, placeholder_text="https://... or C:\\Path\\app.exe")
+        sc_target_entry = ctk.CTkEntry(sc_row, width=225, height=34, placeholder_text="https://... or C:\\Path\\app.exe")
         sc_target_entry.pack(side="left", padx=(0, 5))
 
         def browse_app_file():
@@ -678,7 +830,7 @@ class JarvisDesktopApp(ctk.CTk):
             command=browse_app_file
         ).pack(side="left", padx=(0, 5))
 
-        sc_scroll = ctk.CTkScrollableFrame(shortcuts_tab, height=205, fg_color=CARD_BG)
+        sc_scroll = ctk.CTkScrollableFrame(shortcuts_tab, height=225, fg_color=CARD_BG)
         sc_scroll.pack(fill="both", expand=True, padx=8, pady=4)
 
         def refresh_shortcut_list():
@@ -732,19 +884,19 @@ class JarvisDesktopApp(ctk.CTk):
         ctk.CTkButton(sc_row, text="Add", width=55, height=34, command=add_shortcut).pack(side="right")
         refresh_shortcut_list()
 
-        # === TAB 3: MUSIC LIBRARY ===
+        # === TAB 4: MUSIC LIBRARY ===
         working_music = dict(self.config_data.get("music") or {})
 
         add_row = ctk.CTkFrame(music_tab, fg_color="transparent")
         add_row.pack(fill="x", padx=8, pady=(6, 8))
 
-        song_name_entry = ctk.CTkEntry(add_row, width=155, height=34, placeholder_text="Song name")
+        song_name_entry = ctk.CTkEntry(add_row, width=160, height=34, placeholder_text="Song name")
         song_name_entry.pack(side="left", padx=(0, 6))
 
-        song_url_entry = ctk.CTkEntry(add_row, width=240, height=34, placeholder_text="YouTube URL")
+        song_url_entry = ctk.CTkEntry(add_row, width=245, height=34, placeholder_text="YouTube URL")
         song_url_entry.pack(side="left", padx=(0, 6))
 
-        songs_scroll = ctk.CTkScrollableFrame(music_tab, height=225, fg_color=CARD_BG)
+        songs_scroll = ctk.CTkScrollableFrame(music_tab, height=245, fg_color=CARD_BG)
         songs_scroll.pack(fill="both", expand=True, padx=8, pady=4)
 
         def refresh_song_list():
@@ -802,7 +954,13 @@ class JarvisDesktopApp(ctk.CTk):
                 status_msg.configure(text="Gemini API Key is required!")
                 return
 
-            self.config_data = save_config(g_key, n_key, working_music, working_shortcuts)
+            self.config_data = save_config(
+                g_key,
+                n_key,
+                working_music,
+                working_shortcuts,
+                allow_auto_write=auto_write_var.get()
+            )
             self.log_message("System", "Settings saved and applied.")
             win.destroy()
 
@@ -824,10 +982,7 @@ class JarvisDesktopApp(ctk.CTk):
         self.stop_event.set()
         self.after(0, lambda: self.destroy() if self.winfo_exists() else None)
 
+
 if __name__ == "__main__":
     app = JarvisDesktopApp()
     app.mainloop()
-
-
-
-

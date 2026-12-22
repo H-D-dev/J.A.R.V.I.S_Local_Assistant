@@ -2,16 +2,19 @@ import difflib
 import os
 import re
 import threading
+import time
 import webbrowser
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
+import pyautogui
 import pygetwindow as gw
+import pyperclip
 import pyttsx3
 import requests
 import speech_recognition as sr
 
-from client import ask_gemini, ask_gemini_with_screen
+from client import ask_gemini, ask_gemini_with_screen, generate_editor_payload
 from config_manager import load_config, scan_desktop_shortcuts
 
 try:
@@ -19,10 +22,11 @@ try:
 except ImportError:
     pythoncom = None
 
+pyautogui.FAILSAFE = True
+
 r = sr.Recognizer()
 _tts_lock = threading.Lock()
 
-# Auto-scan Desktop and Start Menu apps once on startup
 DISCOVERED_APPS = scan_desktop_shortcuts()
 
 BUILTIN_WEB_APPS = {
@@ -74,29 +78,24 @@ def _best_match(query: str, candidates: list[str], cutoff: float = 0.62) -> str 
     if q in candidates:
         return q
 
-    # Check if query is a clear substring of any candidate (e.g., "chrome" -> "google chrome")
     substring_hits = [c for c in candidates if q in c]
     if substring_hits:
         return min(substring_hits, key=len)
 
-    # Fuzzy similarity match for typos / speech errors (e.g., "googlee" -> "google")
     matches = difflib.get_close_matches(q, candidates, n=1, cutoff=cutoff)
     return matches[0] if matches else None
 
 def _normalize_command(raw_cmd: str) -> str:
-   
+    """Cleans repeated typo characters, splits stuck verbs, and fixes misspelled verbs."""
     cleaned = re.sub(r"\s+", " ", raw_cmd.lower().strip())
     if not cleaned:
         return ""
 
-    # Collapse 3+ repeated letters (e.g., "goooogle" -> "google", "oopen" -> "open")
     collapsed = re.sub(r"(.)\1{2,}", r"\1\1", cleaned)
 
-    # Catch multi-word shutdown typos like "shtut down", "shut sown", "shutt down"
     if _best_match(collapsed, ["shutdown", "shut down", "close jarvis"], cutoff=0.72):
         return "shutdown"
 
-    # Split stuck-together commands like "opengoogle" or "closechrome"
     for prefix in ("open", "close", "play"):
         if collapsed.startswith(prefix) and len(collapsed) > len(prefix) and collapsed[len(prefix)] != " ":
             collapsed = f"{prefix} {collapsed[len(prefix):]}"
@@ -112,7 +111,6 @@ def _normalize_command(raw_cmd: str) -> str:
     if matched_verb:
         return f"{matched_verb} {rest}".strip()
     return collapsed
-
 
 def _is_unintelligible(text: str) -> bool:
     """Detects random keyboard mash or completely garbled speech with no real words."""
@@ -141,26 +139,22 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
     resolved_query = COMMON_ALIASES.get(app_query.lower().strip(), app_query.lower().strip())
     custom_shortcuts = custom_shortcuts or {}
 
-    # Check if the user is closing a custom web shortcut (e.g., "close my portal")
     search_terms = [resolved_query]
     if resolved_query in custom_shortcuts:
         target_val = custom_shortcuts[resolved_query]
         if target_val.startswith(("http://", "https://")):
-            # Match either the custom shortcut name or common browsers
             search_terms.extend(["chrome", "edge", "brave", "firefox", "opera"])
         else:
             exe_stem = os.path.splitext(os.path.basename(target_val))[0].lower()
             if exe_stem:
                 search_terms.append(exe_stem)
 
-    # Exclude Jarvis's own window so it doesn't abruptly kill itself
     all_windows = [
         w for w in gw.getAllWindows()
         if w.title.strip() and "j.a.r.v.i.s." not in w.title.lower()
     ]
     closed_any = False
 
-    # Direct substring match on open window titles
     for win in all_windows:
         w_title_lower = win.title.lower()
         if any(term in w_title_lower for term in search_terms):
@@ -170,7 +164,6 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
             except Exception:
                 pass
 
-    #  Fuzzy match against window title segments 
     if not closed_any and all_windows:
         segment_to_win = {}
         for win in all_windows:
@@ -192,30 +185,234 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
     else:
         speak(f"{resolved_query.title()} is not open right now.", on_log)
 
-def read_rss_headlines(rss_url: str, count: int = 3, on_log=None):
-    resp = requests.get(rss_url, timeout=10)
-    if resp.status_code == 200:
-        root = ET.fromstring(resp.content)
-        items = root.findall(".//item")
-        for i, item in enumerate(items[:count], start=1):
-            title = item.find("title").text
-            if title:
-                clean_title = title.rsplit(" - ", 1)[0]
-                speak(f"{i}. {clean_title}", on_log)
-    else:
-        speak("Sorry, I could not fetch those headlines right now.", on_log)
+def _detect_editor_action(cmd: str) -> str | None:
+    """Detects whether the command wants Jarvis to fix code, solve questions, or type text."""
+    # Mode 1: Fix code directly in editor
+    if any(p in cmd for p in [
+        "fix the code", "fix this code", "fix code", "correct the code",
+        "correct this code", "debug the code", "debug this code", "fix my code"
+    ]):
+        return "fix_code"
 
-def processcommand(c: str, on_log=None, on_shutdown=None):
-    """Processes voice or typed commands with fuzzy matching and auto-detected apps."""
+    # Mode 2A: Solve ALL questions shown on screen (with typo tolerance like "slove all tte questions")
+    if any(w in cmd for w in ["question", "questions"]) and any(
+        w in cmd for w in ["all", "every", "each", "both"]
+    ) and any(
+        _best_match(tok, ["solve", "answer", "write"], cutoff=0.72) for tok in cmd.split()
+    ):
+        return "solve_all"
+
+    # Mode 2B: Solve a single specific question shown on screen
+    if any(w in cmd for w in ["question", "screen"]) and any(
+        _best_match(tok, ["solve", "answer"], cutoff=0.75) for tok in cmd.split()
+    ):
+        return "solve_single"
+
+    # Mode 3: Draft / type text at the cursor with a 5-second placement window
+    if any(p in cmd for p in [
+        "write it", "type it", "paste it", "write this", "type this",
+        "draft an email", "draft the email", "write an email", "write the email",
+        "in the editor", "in notepad", "in vs code", "at the cursor"
+    ]) or (cmd.startswith(("write ", "type ", "draft ")) and any(w in cmd for w in ["email", "essay", "paragraph", "about", "letter", "note", "code"])):
+        return "write_text"
+
+    return None
+
+def _focus_target_editor(click_center: bool = True):
+    """Finds the visible editor/document window beneath Jarvis, activates it, and focuses its text area."""
+    editor_keywords = [
+        "visual studio code", "notepad", "idle", "pycharm", "sublime",
+        "word", "docs", "chrome", "edge", "brave", "firefox", "opera"
+    ]
+    candidates = [
+        w for w in gw.getAllWindows()
+        if w.title.strip()
+        and w.visible
+        and not w.isMinimized
+        and "j.a.r.v.i.s." not in w.title.lower()
+    ]
+
+    target_win = None
+    # 1. Prefer known code/text editors or browsers first
+    for win in candidates:
+        title_l = win.title.lower()
+        if any(k in title_l for k in editor_keywords):
+            target_win = win
+            break
+
+    # 2. Otherwise pick the top-most visible non-Jarvis window
+    if target_win is None and candidates:
+        target_win = candidates[0]
+
+    if target_win is not None:
+        try:
+            target_win.activate()
+            time.sleep(0.25)
+        except Exception:
+            pyautogui.hotkey("alt", "tab")
+            time.sleep(0.25)
+
+        if click_center and target_win.width > 100 and target_win.height > 100:
+            # Click safely inside the editor pane (slightly right of sidebar/line numbers)
+            click_x = target_win.left + int(target_win.width * 0.55)
+            click_y = target_win.top + int(target_win.height * 0.45)
+            pyautogui.click(click_x, click_y)
+            time.sleep(0.15)
+    else:
+        pyautogui.hotkey("alt", "tab")
+        time.sleep(0.25)
+
+def _paste_or_type_text(content: str):
+    """Reliably pastes text via clipboard, with automatic direct-typing fallback."""
+    clipboard_ok = False
+    try:
+        pyperclip.copy(content)
+        time.sleep(0.15)
+        if pyperclip.paste() == content:
+            clipboard_ok = True
+    except Exception:
+        clipboard_ok = False
+
+    if clipboard_ok:
+        pyautogui.keyDown("ctrl")
+        time.sleep(0.05)
+        pyautogui.press("v")
+        time.sleep(0.05)
+        pyautogui.keyUp("ctrl")
+    else:
+        pyautogui.write(content, interval=0.004)
+
+
+def _focus_target_editor(click_center: bool = True) -> bool:
+    """Finds the visible editor/document window beneath Jarvis and activates it. Returns True if found."""
+    editor_keywords = [
+        "visual studio code", "notepad", "idle", "pycharm", "sublime",
+        "word", "docs", "chrome", "edge", "brave", "firefox", "opera"
+    ]
+    candidates = [
+        w for w in gw.getAllWindows()
+        if w.title.strip()
+        and w.visible
+        and not w.isMinimized
+        and "j.a.r.v.i.s." not in w.title.lower()
+    ]
+
+    target_win = None
+    for win in candidates:
+        title_l = win.title.lower()
+        if any(k in title_l for k in editor_keywords):
+            target_win = win
+            break
+
+    if target_win is None and candidates:
+        target_win = candidates[0]
+
+    if target_win is None:
+        return False
+
+    try:
+        target_win.activate()
+        time.sleep(0.3)
+    except Exception:
+        pyautogui.hotkey("alt", "tab")
+        time.sleep(0.3)
+
+    # Double-check that Jarvis is NOT the active foreground window
+    active = gw.getActiveWindow()
+    if active and "j.a.r.v.i.s." in active.title.lower():
+        pyautogui.hotkey("alt", "tab")
+        time.sleep(0.3)
+
+    if click_center and target_win.width > 100 and target_win.height > 100:
+        click_x = target_win.left + int(target_win.width * 0.55)
+        click_y = target_win.top + int(target_win.height * 0.45)
+        pyautogui.click(click_x, click_y)
+        time.sleep(0.15)
+
+    return True
+
+
+def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_show_ui=None, on_log=None):
+    """Minimizes Jarvis, activates the underlying editor, and pastes the generated code or text."""
+    try:
+        if on_hide_ui:
+            on_hide_ui()
+            # Wait up to 1.5s until Windows confirms the Jarvis window is minimized
+            for _ in range(15):
+                time.sleep(0.1)
+                jarvis_wins = [w for w in gw.getAllWindows() if "j.a.r.v.i.s." in w.title.lower()]
+                if not jarvis_wins or jarvis_wins[0].isMinimized:
+                    break
+
+        # For write_text, keep existing cursor position (click_center=False); for code/solve, click editor pane
+        found_editor = _focus_target_editor(click_center=(mode != "write_text"))
+        if not found_editor:
+            if on_show_ui:
+                on_show_ui()
+            speak("Please open a text editor like Notepad or VS Code first so I know where to write.", on_log)
+            return
+
+        if mode == "write_text":
+            _paste_or_type_text(content)
+            time.sleep(0.25)
+            if on_show_ui:
+                on_show_ui()
+            speak("I have written the text into your active editor.", on_log)
+            return
+
+        if mode in ("fix_code", "solve_all"):
+            pyautogui.keyDown("ctrl")
+            pyautogui.press("a")
+            pyautogui.keyUp("ctrl")
+            time.sleep(0.15)
+            _paste_or_type_text(content)
+            time.sleep(0.25)
+            if on_show_ui:
+                on_show_ui()
+            if mode == "fix_code":
+                speak("I have replaced the code with the corrected version.", on_log)
+            else:
+                speak("I have solved all the questions and written each answer below its question.", on_log)
+
+        elif mode == "solve_single":
+            pyautogui.press("down")
+            pyautogui.press("end")
+            pyautogui.press("enter")
+            pyautogui.press("enter")
+            time.sleep(0.15)
+            _paste_or_type_text(content)
+            time.sleep(0.25)
+            if on_show_ui:
+                on_show_ui()
+            speak("I have written the answer below the question.", on_log)
+
+    except Exception as e:
+        if on_show_ui:
+            on_show_ui()
+        speak(f"Sorry, an error occurred while writing to the editor: {e}", on_log)
+
+
+
+
+
+def processcommand(
+    c: str,
+    on_log=None,
+    on_shutdown=None,
+    on_request_permission=None,
+    on_hide_ui=None,
+    on_show_ui=None
+):
+    """Processes voice or typed commands with fuzzy matching, auto-apps, and screen writing."""
     if _is_unintelligible(c):
         speak("Sorry, I can't understand the command.", on_log)
         return
 
     cmd = _normalize_command(c)
     config = load_config()
-    custom_shortcuts = config.get("custom_shortcuts", {})
+    custom_shortcuts = config.get("custom_shortcuts") or {}
 
-    #  POWER / SHUTDOWN COMMANDS 
+    # --- 1. POWER / SHUTDOWN COMMANDS ---
     if any(phrase in cmd for phrase in ["shutdown pc", "shut down pc", "shutdown computer", "shut down computer"]):
         speak("Shutting down your PC in 5 seconds. Goodbye sir.", on_log)
         os.system("shutdown /s /t 5")
@@ -233,8 +430,54 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
             on_shutdown()
         os._exit(0)
 
+    # --- 2. SCREEN AUTO-WRITE / CODE FIX / QUESTION SOLVER ---
+    editor_mode = _detect_editor_action(cmd)
+    if editor_mode:
+        if editor_mode in ("fix_code", "solve_all", "solve_single"):
+            speak("Let me inspect your screen.", on_log)
+            if on_hide_ui:
+                on_hide_ui()
+                time.sleep(0.45)
 
-    #  UNIVERSAL OPEN COMMAND 
+        success, payload = generate_editor_payload(editor_mode, c)
+
+        if editor_mode in ("fix_code", "solve_all", "solve_single") and on_show_ui:
+            on_show_ui()
+
+        if not success:
+            speak(payload, on_log)
+            return
+
+        if config.get("allow_auto_write", False):
+            _apply_text_to_active_editor(
+                editor_mode, payload, on_hide_ui=on_hide_ui, on_show_ui=on_show_ui, on_log=on_log
+            )
+        else:
+            action_descriptions = {
+                "fix_code": "overwrite the code in your editor with the fixed version",
+                "solve_all": "write the answers below all questions in your editor",
+                "solve_single": "write the answer below the question in your editor",
+                "write_text": "type the generated text at your cursor after a 5-second countdown"
+            }
+            desc = action_descriptions[editor_mode]
+
+            if on_request_permission:
+                speak(f"Permission required to {desc}. Please confirm on screen.", on_log)
+
+                def _on_approved():
+                    threading.Thread(
+                        target=_apply_text_to_active_editor,
+                        args=(editor_mode, payload),
+                        kwargs={"on_hide_ui": on_hide_ui, "on_show_ui": on_show_ui, "on_log": on_log},
+                        daemon=True
+                    ).start()
+
+                on_request_permission(desc, _on_approved)
+            else:
+                speak("Auto-write permission is disabled. Enable it in Settings first.", on_log)
+        return
+
+    # --- 3. UNIVERSAL OPEN COMMAND ---
     elif cmd == "open" or cmd.startswith("open "):
         target_query = cmd.removeprefix("open").strip()
         if not target_query:
@@ -243,7 +486,6 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
 
         target_query = COMMON_ALIASES.get(target_query, target_query)
 
-        # Combine all available launch targets (User Custom Shortcuts take highest priority)
         combined_apps: dict[str, str] = {}
         combined_apps.update(DISCOVERED_APPS)
         combined_apps.update(BUILTIN_WEB_APPS)
@@ -270,7 +512,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         else:
             speak(f"Sorry, I couldn't find an app or shortcut matching {target_query}.", on_log)
 
-    # UNIVERSAL CLOSE COMMAND 
+    # --- 4. UNIVERSAL CLOSE COMMAND ---
     elif cmd == "close" or cmd.startswith("close "):
         app_query = cmd.removeprefix("close").strip()
         if not app_query:
@@ -282,14 +524,14 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         matched_known = _best_match(app_query, all_known, cutoff=0.65)
         closing_app(matched_known or app_query, custom_shortcuts=custom_shortcuts, on_log=on_log)
 
-    #  PLAY MUSIC 
+    # --- 5. PLAY MUSIC ---
     elif cmd == "play" or cmd.startswith("play "):
         song_query = cmd.removeprefix("play").strip()
         if not song_query:
             speak("Please tell me which song to play.", on_log)
             return
 
-        music_dict = config.get("music", {})
+        music_dict = config.get("music") or {}
         matched_song = _best_match(song_query, list(music_dict.keys()), cutoff=0.60)
         if matched_song:
             speak(f"Playing {matched_song.title()}", on_log)
@@ -297,7 +539,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         else:
             speak(f"The song {song_query} is not in your library. You can add it in Settings.", on_log)
 
-    # NEWS HEADLINES
+    # --- 6. NEWS BRIEFINGS ---
     elif "news" in cmd:
         newsapi = config.get("news_API", "").strip()
         if not newsapi:
@@ -342,7 +584,7 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         except Exception:
             speak("Sorry, there was a network error fetching world news.", on_log)
 
-    # --- 6. TIME & DATE ---
+    # --- 7. TIME & DATE ---
     elif "time" in cmd and len(cmd.split()) <= 5:
         current_time = datetime.now().strftime("%I:%M %p")
         speak(f"The current time is {current_time}", on_log)
@@ -351,18 +593,31 @@ def processcommand(c: str, on_log=None, on_shutdown=None):
         current_date = datetime.now().strftime("%A, %B %d, %Y")
         speak(f"Today is {current_date}", on_log)
 
-    # --- 7. SCREEN VISION ---
+    # --- 8. SCREEN VISION (READ-ONLY EXPLANATION) ---
     elif any(word in cmd for word in ["screen", "what am i looking at", "read this", "explain this", "fix this error"]):
         speak("Let me take a look at your screen.", on_log)
+        if on_hide_ui:
+            on_hide_ui()
+            time.sleep(0.45)
         answer = ask_gemini_with_screen(c)
+        if on_show_ui:
+            on_show_ui()
         speak(answer, on_log)
 
-    # --- 8. GENERAL CONVERSATION / QUESTIONS ---
+    # --- 9. GENERAL CONVERSATION / QUESTIONS ---
     else:
         answer = ask_gemini(c)
         speak(answer, on_log)
 
-def run_voice_loop(stop_event: threading.Event, on_status=None, on_log=None, on_shutdown=None):
+def run_voice_loop(
+    stop_event: threading.Event,
+    on_status=None,
+    on_log=None,
+    on_shutdown=None,
+    on_request_permission=None,
+    on_hide_ui=None,
+    on_show_ui=None
+):
     """Background voice loop controlled by the UI Start/Stop button."""
     def set_status(text, color="#38BDF8"):
         if on_status:
@@ -402,7 +657,14 @@ def run_voice_loop(stop_event: threading.Event, on_status=None, on_log=None, on_
                     print(f"You said: {command}")
 
                 set_status("Thinking...", "#F59E0B")
-                processcommand(command, on_log=on_log, on_shutdown=on_shutdown)
+                processcommand(
+                    command,
+                    on_log=on_log,
+                    on_shutdown=on_shutdown,
+                    on_request_permission=on_request_permission,
+                    on_hide_ui=on_hide_ui,
+                    on_show_ui=on_show_ui
+                )
 
         except sr.WaitTimeoutError:
             continue
@@ -422,8 +684,3 @@ if __name__ == "__main__":
         run_voice_loop(dummy_stop)
     except KeyboardInterrupt:
         dummy_stop.set()
-
-
-
-
-

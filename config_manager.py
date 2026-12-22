@@ -15,9 +15,9 @@ DEFAULT_CONFIG = {
     "Gemini_API": "",
     "news_API": "",
     "music": {},
-    "custom_shortcuts": {}
+    "custom_shortcuts": {},
+    "allow_auto_write": False
 }
-
 
 def _read_existing_file() -> dict | None:
     """Safely reads config.json directly without triggering save_config."""
@@ -36,9 +36,10 @@ def save_config(
     gemini_api: str,
     news_api: str = "",
     music_dict: dict | None = None,
-    custom_shortcuts_dict: dict | None = None
+    custom_shortcuts_dict: dict | None = None,
+    allow_auto_write: bool | None = None
 ) -> dict:
-    """Saves updated API keys, music dictionary, and custom shortcuts to config.json."""
+    """Saves updated API keys, music, custom shortcuts, and permissions to config.json."""
     existing = _read_existing_file() or DEFAULT_CONFIG
 
     if music_dict is not None:
@@ -49,7 +50,7 @@ def save_config(
         }
     else:
         existing_music = existing.get("music")
-        cleaned_music = existing_music if isinstance(existing_music, dict) else DEFAULT_CONFIG["music"].copy()
+        cleaned_music = existing_music if isinstance(existing_music, dict) else {}
 
     if custom_shortcuts_dict is not None:
         cleaned_shortcuts = {
@@ -61,11 +62,17 @@ def save_config(
         existing_shortcuts = existing.get("custom_shortcuts")
         cleaned_shortcuts = existing_shortcuts if isinstance(existing_shortcuts, dict) else {}
 
+    if allow_auto_write is not None:
+        final_auto_write = bool(allow_auto_write)
+    else:
+        final_auto_write = bool(existing.get("allow_auto_write", False))
+
     updated = {
         "Gemini_API": gemini_api.strip(),
         "news_API": news_api.strip(),
         "music": cleaned_music,
-        "custom_shortcuts": cleaned_shortcuts
+        "custom_shortcuts": cleaned_shortcuts,
+        "allow_auto_write": final_auto_write
     }
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(updated, f, indent=4)
@@ -78,11 +85,12 @@ def load_config() -> dict:
         return {
             "Gemini_API": str(data.get("Gemini_API", "")).strip(),
             "news_API": str(data.get("news_API", "")).strip(),
-            "music": data.get("music") if isinstance(data.get("music"), dict) else DEFAULT_CONFIG["music"].copy(),
-            "custom_shortcuts": data.get("custom_shortcuts") if isinstance(data.get("custom_shortcuts"), dict) else {}
+            "music": data.get("music") if isinstance(data.get("music"), dict) else {},
+            "custom_shortcuts": data.get("custom_shortcuts") if isinstance(data.get("custom_shortcuts"), dict) else {},
+            "allow_auto_write": bool(data.get("allow_auto_write", False))
         }
 
-    return save_config("", "", DEFAULT_CONFIG["music"].copy(), {})
+    return save_config("", "", {}, {}, False)
 
 def scan_desktop_shortcuts() -> dict[str, str]:
     """Automatically scans Desktop and Start Menu folders for .lnk and .url shortcuts."""
@@ -101,17 +109,9 @@ def scan_desktop_shortcuts() -> dict[str, str]:
             pattern = os.path.join(folder, "**", ext)
             for file_path in glob.glob(pattern, recursive=True):
                 base_name = os.path.splitext(os.path.basename(file_path))[0].lower().strip()
-                # Skip uninstallers or system helper links
                 if not base_name or "uninstall" in base_name or "readme" in base_name:
                     continue
                 if base_name not in discovered:
                     discovered[base_name] = file_path
 
     return discovered
-
-if __name__ == "__main__":
-    cfg = load_config()
-    apps = scan_desktop_shortcuts()
-    print(f"Loaded config. Discovered {len(apps)} desktop/Start Menu apps:")
-    print(list(apps.keys())[:15])
-

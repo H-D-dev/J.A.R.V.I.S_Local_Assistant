@@ -2,16 +2,12 @@ My_API.py
 __pycache__/
 *.py[cod]
 music_library.py
+main.py
 config.json
 build/
 dist/
 *.spec
-# Hide all Python source code, helper scripts & dependency lists
 *.py
-
-main_packages_setup.txt
-
 .venv/
 venv/
-
 *.pyc

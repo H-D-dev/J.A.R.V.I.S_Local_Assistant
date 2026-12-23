@@ -8,7 +8,7 @@
 
 ### ⚡ One-Click Windows Desktop Assistant • Zero Coding Required • Custom Name & Voice
 
-`v3.0.0` &nbsp;|&nbsp; `Windows 10 / 11` &nbsp;|&nbsp; `Arc-Reactor HUD` &nbsp;|&nbsp; `Male & Female Voice` &nbsp;|&nbsp; `Autonomous Screen Actions`
+`v3.0.0` &nbsp;|&nbsp; `Windows 10 / 11` &nbsp;|&nbsp; `Arc-Reactor HUD` &nbsp;|&nbsp; `Windows System & App Automation ` &nbsp;|&nbsp; `Autonomous Screen Actions` |&nbsp;`Interactive Desktop UI`
 
 <br/>
 
@@ -50,7 +50,7 @@
 The **Settings** window opens automatically on your first launch:
 1. **Assistant Wake-Word & Display Name:** Keep **`Jarvis`** or rename your assistant anytime (e.g., *Friday*, *Nova*, *Atlas*).
 2. **Assistant Voice:** Choose between **Male** or **Female**.
-3. **Gemini API Key *(Required)*:** Get a free key from Google AI Studio at **[https://google.com](https://google.com)** and paste it into the Gemini API Key box.
+3. **Gemini API Key *(Required)*:** Get a free key from Google AI Studio at **[https://aistudio.google.com/api-keys](https://aistudio.google.com/api-keys)** and paste it into the Gemini API Key box.
 4. **NewsAPI Key *(Optional)*:** Leave blank if not needed, or get a free key from **[https://newsapi.org](https://newsapi.org)**.
 5. Click **`Save & Apply`**, then click **`🎙️ Start Listening`** once (your assistant stays in continuous wake-word listening mode until stopped) or type commands directly in the bottom bar.
 

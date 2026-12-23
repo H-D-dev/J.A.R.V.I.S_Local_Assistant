@@ -150,7 +150,7 @@ def _normalize_command(raw_cmd: str) -> str:
     collapsed = re.sub(r"(.)\1{2,}", r"\1\1", cleaned)
     current_name = load_config().get("assistant_name", "Jarvis").strip().lower()
 
-    # Exact/high-threshold match only so saying just "jarvis" NEVER triggers shutdown
+    
     shutdown_phrases = ["shutdown", "shut down", "close jarvis", f"close {current_name}"]
     if collapsed in shutdown_phrases or difflib.get_close_matches(collapsed, shutdown_phrases, n=1, cutoff=0.82):
         return "shutdown"
@@ -281,7 +281,7 @@ def _detect_editor_action(cmd: str) -> str | None:
     return None
 
 def _paste_or_type_text(content: str):
-    """Instantly pastes text via clipboard (normalizing Windows CRLF), with typing fallback."""
+    """pastes text via clipboard, with typing fallback."""
     clipboard_ok = False
     try:
         pyperclip.copy(content)
@@ -423,7 +423,7 @@ def processcommand(
     custom_shortcuts = config.get("custom_shortcuts") or {}
     assistant_name_lower = config.get("assistant_name", "Jarvis").strip().lower()
 
-    # --- 1. POWER / SHUTDOWN COMMANDS ---
+    #  1.POWER / SHUTDOWN COMMANDS
     if any(phrase in cmd for phrase in ["shutdown pc", "shut down pc", "shutdown computer", "shut down computer"]):
         speak("Shutting down your PC in 5 seconds. Goodbye sir.", on_log, blocking=True)
         os.system("shutdown /s /t 5")
@@ -442,7 +442,7 @@ def processcommand(
         os._exit(0)
 
 
-    # --- 2. SCREEN AUTO-WRITE / CODE FIX / QUESTION SOLVER ---
+    #  2. SCREEN AUTO-WRITE / CODE FIX / QUESTION SOLVER 
     editor_mode = _detect_editor_action(cmd)
     if editor_mode:
         if editor_mode in ("fix_code", "solve_all", "solve_single"):
@@ -489,7 +489,7 @@ def processcommand(
                 speak("Auto-write permission is disabled. Enable it in Settings first.", on_log)
         return
 
-    # --- 3. UNIVERSAL OPEN COMMAND ---
+    #  3. UNIVERSAL OPEN COMMAND 
     elif cmd == "open" or cmd.startswith("open "):
         target_query = cmd.removeprefix("open").strip()
         if not target_query:
@@ -526,7 +526,7 @@ def processcommand(
         else:
             speak(f"Sorry, I couldn't find an app or shortcut matching {target_query}.", on_log)
 
-    # --- 4. UNIVERSAL CLOSE COMMAND ---
+    #  4. UNIVERSAL CLOSE COMMAND 
     elif cmd == "close" or cmd.startswith("close "):
         app_query = cmd.removeprefix("close").strip()
         if not app_query:
@@ -538,7 +538,7 @@ def processcommand(
         matched_known = _best_match(app_query, all_known, cutoff=0.65)
         closing_app(matched_known or app_query, custom_shortcuts=custom_shortcuts, on_log=on_log)
 
-    # --- 5. PLAY MUSIC ---
+    #  5. PLAY MUSIC 
     elif cmd == "play" or cmd.startswith("play "):
         song_query = cmd.removeprefix("play").strip()
         if not song_query:
@@ -553,7 +553,7 @@ def processcommand(
         else:
             speak(f"The song {song_query} is not in your library. You can add it in Settings.", on_log)
 
-    # --- 6. NEWS BRIEFINGS ---
+    #  6. NEWS BRIEFINGS 
     elif "news" in cmd:
         newsapi = config.get("news_API", "").strip()
         if not newsapi:
@@ -598,7 +598,7 @@ def processcommand(
         except Exception:
             speak("Sorry, there was a network error fetching world news.", on_log)
 
-    # --- 7. TIME & DATE ---
+    #  7. TIME & DATE 
     elif "time" in cmd and len(cmd.split()) <= 5:
         current_time = datetime.now().strftime("%I:%M %p")
         speak(f"The current time is {current_time}", on_log)
@@ -607,12 +607,12 @@ def processcommand(
         current_date = datetime.now().strftime("%A, %B %d, %Y")
         speak(f"Today is {current_date}", on_log)
 
-    # --- 8.5 INSTANT LOCAL GREETINGS (0ms LATENCY) ---
+    #  8.5 INSTANT LOCAL GREETINGS  
     elif cmd in ("jarvis", assistant_name_lower, "hi", "hello", "hey", f"hi {assistant_name_lower}", f"hello {assistant_name_lower}", f"hey {assistant_name_lower}"):
         speak("Yes sir, how can I help you?", on_log)
 
 
-    # --- 8. SCREEN VISION (READ-ONLY EXPLANATION) ---
+    #  8. SCREEN VISION (READ-ONLY EXPLANATION) 
     elif any(word in cmd for word in ["screen", "what am i looking at", "read this", "explain this", "fix this error"]):
         speak("Let me take a look at your screen.", on_log)
         if on_hide_ui:
@@ -623,7 +623,7 @@ def processcommand(
             on_show_ui()
         speak(answer, on_log)
 
-    # --- 9. GENERAL CONVERSATION / QUESTIONS ---
+    #  9. GENERAL CONVERSATION / QUESTIONS 
     else:
         answer = ask_gemini(c)
         speak(answer, on_log)

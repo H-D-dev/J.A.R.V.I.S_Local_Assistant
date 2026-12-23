@@ -1,15 +1,15 @@
+import io
 import re
 import time
 from google import genai
 from google.genai import errors, types
-from PIL import ImageGrab
+from PIL import Image, ImageGrab
 from config_manager import load_config
 
 FAST_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
 ]
-
 
 _ai_client = None
 _current_api_key = ""
@@ -19,11 +19,12 @@ chat_session = None
 def _build_config(assistant_name: str) -> types.GenerateContentConfig:
     return types.GenerateContentConfig(
         system_instruction=(
-            f"You are {assistant_name}, a smart desktop voice assistant. "
-            "Answer every question clearly in 2 to 3 short sentences. "
-            "If you are told to give an answer to a long question then answer it accordingly. "
+            f"You are {assistant_name}, a fast desktop voice assistant. "
+            "Answer every question clearly in 1 to 2 short, direct sentences. "
+            "If asked for a long explanation or essay, answer accordingly. "
             "Do not use asterisks, bullet points, or hashtags because your reply will be spoken aloud."
         ),
+        temperature=0.4,
     )
 
 def _get_client():
@@ -40,7 +41,7 @@ def _get_client():
     if _ai_client is None or latest_key != _current_api_key:
         _ai_client = genai.Client(
             api_key=latest_key,
-            http_options=types.HttpOptions(timeout=25000),
+            http_options=types.HttpOptions(timeout=12000),
         )
         _current_api_key = latest_key
         chat_session = None
@@ -58,6 +59,15 @@ def _start_chat(client, model_name):
         model=model_name,
         config=_build_config(assistant_name),
     )
+
+def _capture_fast_screenshot() -> Image.Image:
+    """Captures and compresses the screen as a sharp, lightweight JPEG for low-latency vision."""
+    raw = ImageGrab.grab().convert("RGB")
+    raw.thumbnail((1280, 720))
+    buf = io.BytesIO()
+    raw.save(buf, format="JPEG", quality=75, optimize=True)
+    buf.seek(0)
+    return Image.open(buf)
 
 def _strip_code_fences(text: str) -> str:
     """Removes surrounding ```language ... ``` markdown fences while preserving exact indentation."""
@@ -91,20 +101,22 @@ def ask_gemini(question: str) -> str:
         if chat_session is None:
             _start_chat(client, model_name)
 
-        for attempt in range(2):
+        for _attempt in range(2):
             try:
                 response = chat_session.send_message(question)
                 return response.text.replace("*", "").strip()
             except errors.ServerError as e:
                 last_error = _format_api_error(e)
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(0.3)
                 _start_chat(client, model_name)
             except errors.APIError as e:
                 last_error = _format_api_error(e)
                 chat_session = None
                 break
             except Exception as e:
-                return _format_api_error(e)
+                last_error = _format_api_error(e)
+                chat_session = None
+                break
 
     return last_error
 
@@ -116,27 +128,27 @@ def ask_gemini_with_screen(prompt: str) -> str:
     assistant_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
 
     try:
-        screenshot = ImageGrab.grab()
-        screenshot.thumbnail((1600, 900))
+        screenshot = _capture_fast_screenshot()
     except Exception as e:
         return f"Sorry, I could not capture the screen: {e}"
 
     last_error = "Unable to analyze the screen right now."
 
     for model_name in FAST_MODELS:
-        for attempt in range(2):
+        for _attempt in range(2):
             try:
                 response = client.models.generate_content(
                     model=model_name,
                     contents=[
                         screenshot,
-                        f"You are {assistant_name}, a helpful desktop assistant. Look at the user's screen and answer concisely in 2-3 sentences: {prompt}"
-                    ]
+                        f"You are {assistant_name}, a fast desktop assistant. Look at the screen and answer concisely in 1-2 sentences: {prompt}"
+                    ],
+                    config=types.GenerateContentConfig(temperature=0.3)
                 )
                 return response.text.replace("*", "").strip()
             except errors.ServerError as e:
                 last_error = _format_api_error(e)
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(0.3)
             except Exception as e:
                 last_error = _format_api_error(e)
                 break
@@ -156,65 +168,60 @@ def generate_editor_payload(mode: str, user_prompt: str) -> tuple[bool, str]:
         instruction = (
             f"You are {assistant_name} writing directly into the user's open document or email editor. "
             "Output ONLY the exact requested text/email/essay ready to paste at the cursor. "
-            "Do NOT include conversational filler like 'Here is your text:' or markdown code fences. "
+            "Do NOT include conversational filler or markdown code fences. "
             f"User request: {user_prompt}"
         )
         for model_name in FAST_MODELS:
-            for attempt in range(2):
+            for _attempt in range(2):
                 try:
                     response = client.models.generate_content(
                         model=model_name,
-                        contents=[instruction]
+                        contents=[instruction],
+                        config=types.GenerateContentConfig(temperature=0.4)
                     )
                     return True, _strip_code_fences(response.text)
                 except errors.ServerError as e:
                     last_err = _format_api_error(e)
-                    time.sleep(1.5 * (attempt + 1))
+                    time.sleep(0.3)
                 except Exception as e:
                     last_err = _format_api_error(e)
                     break
         return False, last_err
 
     try:
-        screenshot = ImageGrab.grab()
-        screenshot.thumbnail((1920, 1080))
+        screenshot = _capture_fast_screenshot()
     except Exception as e:
         return False, f"Could not capture the screen: {e}"
 
     if mode == "fix_code":
         instruction = (
-            "Look carefully at the code editor visible on the user's screen. "
-            "If there is NO code or code editor clearly visible on the screen, reply ONLY with: NO_EDITOR_VISIBLE\n"
-            "Otherwise, fix all syntax and logic bugs in the visible code so it produces the intended output. "
-            "Output ONLY the complete corrected code with proper indentation. "
-            "Do NOT include explanations, comments about changes, or markdown backticks. "
+            "Look at the code editor on screen. If NO code editor is visible, reply ONLY: NO_EDITOR_VISIBLE\n"
+            "Otherwise, fix all bugs in the visible code and output ONLY the complete corrected code with proper indentation. "
+            "No explanations, no markdown backticks. "
             f"User request: {user_prompt}"
         )
     elif mode == "solve_all":
         instruction = (
-            "Look carefully at the text editor, notepad, IDLE, or document visible on the user's screen. "
-            "If there are NO readable questions or open text editor visible on the screen, reply ONLY with: NO_EDITOR_VISIBLE\n"
-            "Otherwise, transcribe ALL the visible questions in their exact original order, and directly beneath EACH question "
-            "insert a blank line and write a clear, accurate 'Answer:' for that specific question, followed by a blank line before the next question. "
-            "Output ONLY the complete document containing every question followed by its respective answer. "
-            "Do NOT include conversational intro/outro text or markdown code fences. "
+            "Look at the text editor/notepad on screen. If NO readable questions are visible, reply ONLY: NO_EDITOR_VISIBLE\n"
+            "Otherwise, write ALL visible questions in order, and directly beneath EACH question add a blank line and a concise, accurate 'Answer: ...' followed by a blank line. "
+            "Output ONLY the complete text ready to paste. No intro/outro text, no markdown fences. "
             f"User request: {user_prompt}"
         )
     else:
         instruction = (
-            "Look carefully at the text editor, notepad, IDLE, or document visible on the user's screen. "
-            "If there is NO readable question or open text editor visible on the screen, reply ONLY with: NO_EDITOR_VISIBLE\n"
-            "Otherwise, find the specific question requested by the user and write a clear, accurate answer ready to be pasted below that question. "
-            "Output ONLY the answer text (or code if it is a coding question) without repeating the question or adding conversational filler. "
+            "Look at the text editor/notepad on screen. If NO readable question is visible, reply ONLY: NO_EDITOR_VISIBLE\n"
+            "Otherwise, write a clear, concise answer for the requested question ready to paste below it. "
+            "Output ONLY the answer text without repeating the question or adding filler. "
             f"User request: {user_prompt}"
         )
 
     for model_name in FAST_MODELS:
-        for attempt in range(2):
+        for _attempt in range(2):
             try:
                 response = client.models.generate_content(
                     model=model_name,
-                    contents=[screenshot, instruction]
+                    contents=[screenshot, instruction],
+                    config=types.GenerateContentConfig(temperature=0.2)
                 )
                 result = _strip_code_fences(response.text)
                 if "NO_EDITOR_VISIBLE" in result:
@@ -222,7 +229,7 @@ def generate_editor_payload(mode: str, user_prompt: str) -> tuple[bool, str]:
                 return True, result
             except errors.ServerError as e:
                 last_err = _format_api_error(e)
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(0.3)
             except Exception as e:
                 last_err = _format_api_error(e)
                 break

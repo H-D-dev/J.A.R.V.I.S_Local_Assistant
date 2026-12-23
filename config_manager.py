@@ -13,12 +13,16 @@ CONFIG_PATH = os.path.join(get_app_dir(), "config.json")
 
 DEFAULT_CONFIG = {
     "assistant_name": "Jarvis",
+    "voice_gender": "Male",
     "Gemini_API": "",
     "news_API": "",
     "music": {},
     "custom_shortcuts": {},
     "allow_auto_write": False
 }
+
+_cached_config: dict | None = None
+_cached_mtime: float = -1.0
 
 def _read_existing_file() -> dict | None:
     """Safely reads config.json directly without triggering save_config."""
@@ -39,15 +43,23 @@ def save_config(
     music_dict: dict | None = None,
     custom_shortcuts_dict: dict | None = None,
     allow_auto_write: bool | None = None,
-    assistant_name: str | None = None
+    assistant_name: str | None = None,
+    voice_gender: str | None = None
 ) -> dict:
-    """Saves updated assistant name, API keys, music, shortcuts, and permissions to config.json."""
+    """Saves updated assistant settings to config.json and refreshes the memory cache."""
+    global _cached_config, _cached_mtime
     existing = _read_existing_file() or DEFAULT_CONFIG
 
     if assistant_name is not None:
         final_name = assistant_name.strip() or "Jarvis"
     else:
         final_name = str(existing.get("assistant_name", "Jarvis")).strip() or "Jarvis"
+
+    if voice_gender is not None:
+        final_gender = voice_gender.strip().title() if voice_gender.strip().lower() in ("male", "female") else "Male"
+    else:
+        raw_g = str(existing.get("voice_gender", "Male")).strip().title()
+        final_gender = raw_g if raw_g in ("Male", "Female") else "Male"
 
     if music_dict is not None:
         cleaned_music = {
@@ -76,6 +88,7 @@ def save_config(
 
     updated = {
         "assistant_name": final_name,
+        "voice_gender": final_gender,
         "Gemini_API": gemini_api.strip(),
         "news_API": news_api.strip(),
         "music": cleaned_music,
@@ -84,25 +97,45 @@ def save_config(
     }
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         json.dump(updated, f, indent=4)
+
+    _cached_config = dict(updated)
+    try:
+        _cached_mtime = os.path.getmtime(CONFIG_PATH)
+    except OSError:
+        _cached_mtime = -1.0
     return updated
 
 def load_config() -> dict:
-    """Loads settings from config.json, creating it if missing or invalid."""
+    """Loads settings from memory cache or config.json, creating it if missing."""
+    global _cached_config, _cached_mtime
+    try:
+        if os.path.exists(CONFIG_PATH):
+            mtime = os.path.getmtime(CONFIG_PATH)
+            if _cached_config is not None and mtime == _cached_mtime:
+                return dict(_cached_config)
+    except OSError:
+        mtime = -1.0
+
     data = _read_existing_file()
     if data is not None:
-        return {
+        raw_g = str(data.get("voice_gender", "Male")).strip().title()
+        parsed = {
             "assistant_name": str(data.get("assistant_name", "Jarvis")).strip() or "Jarvis",
+            "voice_gender": raw_g if raw_g in ("Male", "Female") else "Male",
             "Gemini_API": str(data.get("Gemini_API", "")).strip(),
             "news_API": str(data.get("news_API", "")).strip(),
             "music": data.get("music") if isinstance(data.get("music"), dict) else {},
             "custom_shortcuts": data.get("custom_shortcuts") if isinstance(data.get("custom_shortcuts"), dict) else {},
             "allow_auto_write": bool(data.get("allow_auto_write", False))
         }
+        _cached_config = dict(parsed)
+        _cached_mtime = mtime
+        return parsed
 
-    return save_config("", "", {}, {}, False, "Jarvis")
+    return save_config("", "", {}, {}, False, "Jarvis", "Male")
 
 def scan_desktop_shortcuts() -> dict[str, str]:
-    """Automatically scans Desktop and Start Menu folders for .lnk and .url shortcuts."""
+    """Scans Desktop and Start Menu folders for .lnk and .url shortcuts."""
     discovered = {}
     search_folders = [
         os.path.expandvars(r"%USERPROFILE%\Desktop"),

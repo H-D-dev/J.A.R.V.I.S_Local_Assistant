@@ -26,7 +26,7 @@ pyautogui.FAILSAFE = True
 r = sr.Recognizer()
 _tts_lock = threading.Lock()
 
-DISCOVERED_APPS = scan_desktop_shortcuts()
+DISCOVERED_APPS: dict[str, str] = {}
 
 BUILTIN_WEB_APPS = {
     "google": "https://google.com",
@@ -49,32 +49,69 @@ def _is_assistant_window(title: str) -> bool:
     current_name = load_config().get("assistant_name", "Jarvis").strip().lower()
     return "local assistant" in t or "j.a.r.v.i.s." in t or (bool(current_name) and t.startswith(current_name))
 
-def refresh_discovered_apps():
+def refresh_discovered_apps() -> dict[str, str]:
     """Refreshes the list of auto-detected Desktop/Start Menu shortcuts."""
     global DISCOVERED_APPS
     DISCOVERED_APPS = scan_desktop_shortcuts()
     return DISCOVERED_APPS
 
-def speak(text: str, on_log=None):
-    """Speaks text aloud safely across background threads and logs it to the UI."""
-    assistant_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
-    if on_log:
-        on_log(assistant_name, text)
-    else:
-        print(f"{assistant_name}: {text}")
-
+def _tts_worker(text: str, voice_gender: str):
+    """Runs speech synthesis asynchronously so UI and screen actions never wait for TTS."""
     with _tts_lock:
         if pythoncom is not None:
             pythoncom.CoInitialize()
         try:
             engine = pyttsx3.init()
-            engine.setProperty("rate", 165)
+            voices = engine.getProperty("voices") or []
+            if voices:
+                gender_l = voice_gender.lower().strip()
+                female_hints = ("zira", "heera", "hazel", "susan", "eva", "aria", "jenny", "female", "woman")
+                male_hints = ("david", "mark", "ravi", "george", "richard", "guy", "male", "man")
+                chosen = None
+                if gender_l == "female":
+                    for v in voices:
+                        meta = f"{getattr(v, 'name', '')} {getattr(v, 'id', '')}".lower()
+                        if any(h in meta for h in female_hints):
+                            chosen = v.id
+                            break
+                    if chosen is None and len(voices) > 1:
+                        chosen = voices[1].id
+                else:
+                    for v in voices:
+                        meta = f"{getattr(v, 'name', '')} {getattr(v, 'id', '')}".lower()
+                        if any(h in meta for h in male_hints):
+                            chosen = v.id
+                            break
+                    if chosen is None:
+                        chosen = voices[0].id
+                if chosen:
+                    engine.setProperty("voice", chosen)
+
+            engine.setProperty("rate", 172)
+            engine.setProperty("volume", 0.95)
             engine.say(text)
             engine.runAndWait()
             engine.stop()
         finally:
             if pythoncom is not None:
                 pythoncom.CoUninitialize()
+
+def speak(text: str, on_log=None, blocking: bool = False):
+    """Logs text immediately to the UI and speaks aloud without blocking execution."""
+    cfg = load_config()
+    assistant_name = cfg.get("assistant_name", "Jarvis").strip() or "Jarvis"
+    voice_gender = cfg.get("voice_gender", "Male")
+
+    if on_log:
+        on_log(assistant_name, text)
+    else:
+        print(f"{assistant_name}: {text}")
+
+    if blocking:
+        _tts_worker(text, voice_gender)
+    else:
+        threading.Thread(target=_tts_worker, args=(text, voice_gender), daemon=True).start()
+
 
 def _best_match(query: str, candidates: list[str], cutoff: float = 0.62) -> str | None:
     """Finds the closest matching string from candidates using fuzzy matching."""
@@ -91,6 +128,19 @@ def _best_match(query: str, candidates: list[str], cutoff: float = 0.62) -> str 
     matches = difflib.get_close_matches(q, candidates, n=1, cutoff=cutoff)
     return matches[0] if matches else None
 
+def _recognize_far_field(recognizer: sr.Recognizer, audio: sr.AudioData) -> list[str]:
+    """Extracts all candidate transcripts from Google Speech for superior far-field accuracy."""
+    raw = recognizer.recognize_google(audio, language="en-IN", show_all=True)
+    if not raw or not isinstance(raw, dict):
+        return []
+    alternatives = raw.get("alternative", [])
+    transcripts = []
+    for item in alternatives:
+        t = item.get("transcript", "").strip()
+        if t and t not in transcripts:
+            transcripts.append(t)
+    return transcripts
+
 def _normalize_command(raw_cmd: str) -> str:
     """Cleans repeated typo characters, splits stuck verbs, and fixes misspelled verbs."""
     cleaned = re.sub(r"\s+", " ", raw_cmd.lower().strip())
@@ -100,7 +150,9 @@ def _normalize_command(raw_cmd: str) -> str:
     collapsed = re.sub(r"(.)\1{2,}", r"\1\1", cleaned)
     current_name = load_config().get("assistant_name", "Jarvis").strip().lower()
 
-    if _best_match(collapsed, ["shutdown", "shut down", "close jarvis", f"close {current_name}"], cutoff=0.72):
+    # Exact/high-threshold match only so saying just "jarvis" NEVER triggers shutdown
+    shutdown_phrases = ["shutdown", "shut down", "close jarvis", f"close {current_name}"]
+    if collapsed in shutdown_phrases or difflib.get_close_matches(collapsed, shutdown_phrases, n=1, cutoff=0.82):
         return "shutdown"
 
     for prefix in ("open", "close", "play"):
@@ -229,24 +281,23 @@ def _detect_editor_action(cmd: str) -> str | None:
     return None
 
 def _paste_or_type_text(content: str):
-    """Reliably pastes text via clipboard, with automatic direct-typing fallback."""
+    """Instantly pastes text via clipboard (normalizing Windows CRLF), with typing fallback."""
     clipboard_ok = False
     try:
         pyperclip.copy(content)
-        time.sleep(0.15)
-        if pyperclip.paste() == content:
+        time.sleep(0.05)
+        pasted = pyperclip.paste().replace("\r\n", "\n")
+        if pasted == content.replace("\r\n", "\n"):
             clipboard_ok = True
     except Exception:
         clipboard_ok = False
 
     if clipboard_ok:
         pyautogui.keyDown("ctrl")
-        time.sleep(0.05)
         pyautogui.press("v")
-        time.sleep(0.05)
         pyautogui.keyUp("ctrl")
     else:
-        pyautogui.write(content, interval=0.004)
+        pyautogui.write(content, interval=0.002)
 
 def _focus_target_editor(click_center: bool = True) -> bool:
     """Finds the visible editor/document window beneath the assistant and activates it."""
@@ -277,31 +328,31 @@ def _focus_target_editor(click_center: bool = True) -> bool:
 
     try:
         target_win.activate()
-        time.sleep(0.3)
+        time.sleep(0.12)
     except Exception:
         pyautogui.hotkey("alt", "tab")
-        time.sleep(0.3)
+        time.sleep(0.12)
 
     active = gw.getActiveWindow()
     if active and _is_assistant_window(active.title):
         pyautogui.hotkey("alt", "tab")
-        time.sleep(0.3)
+        time.sleep(0.12)
 
     if click_center and target_win.width > 100 and target_win.height > 100:
         click_x = target_win.left + int(target_win.width * 0.55)
         click_y = target_win.top + int(target_win.height * 0.45)
         pyautogui.click(click_x, click_y)
-        time.sleep(0.15)
+        time.sleep(0.06)
 
     return True
 
 def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_show_ui=None, on_log=None):
-    """Minimizes assistant, activates the underlying editor, and pastes the generated code or text."""
+    """Minimizes assistant, activates the underlying editor, and pastes generated text instantaneously."""
     try:
         if on_hide_ui:
             on_hide_ui()
-            for _ in range(15):
-                time.sleep(0.1)
+            for _ in range(10):
+                time.sleep(0.05)
                 own_wins = [w for w in gw.getAllWindows() if _is_assistant_window(w.title)]
                 if not own_wins or own_wins[0].isMinimized:
                     break
@@ -315,7 +366,7 @@ def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_sh
 
         if mode == "write_text":
             _paste_or_type_text(content)
-            time.sleep(0.25)
+            time.sleep(0.08)
             if on_show_ui:
                 on_show_ui()
             speak("I have written the text into your active editor.", on_log)
@@ -325,9 +376,9 @@ def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_sh
             pyautogui.keyDown("ctrl")
             pyautogui.press("a")
             pyautogui.keyUp("ctrl")
-            time.sleep(0.15)
+            time.sleep(0.05)
             _paste_or_type_text(content)
-            time.sleep(0.25)
+            time.sleep(0.08)
             if on_show_ui:
                 on_show_ui()
             if mode == "fix_code":
@@ -340,9 +391,9 @@ def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_sh
             pyautogui.press("end")
             pyautogui.press("enter")
             pyautogui.press("enter")
-            time.sleep(0.15)
+            time.sleep(0.05)
             _paste_or_type_text(content)
-            time.sleep(0.25)
+            time.sleep(0.08)
             if on_show_ui:
                 on_show_ui()
             speak("I have written the answer below the question.", on_log)
@@ -351,6 +402,8 @@ def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_sh
         if on_show_ui:
             on_show_ui()
         speak(f"Sorry, an error occurred while writing to the editor: {e}", on_log)
+
+
 
 def processcommand(
     c: str,
@@ -372,12 +425,12 @@ def processcommand(
 
     # --- 1. POWER / SHUTDOWN COMMANDS ---
     if any(phrase in cmd for phrase in ["shutdown pc", "shut down pc", "shutdown computer", "shut down computer"]):
-        speak("Shutting down your PC in 5 seconds. Goodbye sir.", on_log)
+        speak("Shutting down your PC in 5 seconds. Goodbye sir.", on_log, blocking=True)
         os.system("shutdown /s /t 5")
         os._exit(0)
 
     elif cmd in ("shutdown", "shut down", "exit", "quit", "close jarvis", f"close {assistant_name_lower}"):
-        speak("Thank you sir for using me, have a nice day. System shut down successful.", on_log)
+        speak("Thank you sir for using me, have a nice day. System shut down successful.", on_log, blocking=True)
         for window in gw.getAllWindows():
             if "visual studio code" in window.title.lower():
                 try:
@@ -387,6 +440,7 @@ def processcommand(
         if on_shutdown:
             on_shutdown()
         os._exit(0)
+
 
     # --- 2. SCREEN AUTO-WRITE / CODE FIX / QUESTION SOLVER ---
     editor_mode = _detect_editor_action(cmd)
@@ -443,6 +497,8 @@ def processcommand(
             return
 
         target_query = COMMON_ALIASES.get(target_query, target_query)
+        if not DISCOVERED_APPS:
+            refresh_discovered_apps()
 
         combined_apps: dict[str, str] = {}
         combined_apps.update(DISCOVERED_APPS)
@@ -551,6 +607,11 @@ def processcommand(
         current_date = datetime.now().strftime("%A, %B %d, %Y")
         speak(f"Today is {current_date}", on_log)
 
+    # --- 8.5 INSTANT LOCAL GREETINGS (0ms LATENCY) ---
+    elif cmd in ("jarvis", assistant_name_lower, "hi", "hello", "hey", f"hi {assistant_name_lower}", f"hello {assistant_name_lower}", f"hey {assistant_name_lower}"):
+        speak("Yes sir, how can I help you?", on_log)
+
+
     # --- 8. SCREEN VISION (READ-ONLY EXPLANATION) ---
     elif any(word in cmd for word in ["screen", "what am i looking at", "read this", "explain this", "fix this error"]):
         speak("Let me take a look at your screen.", on_log)
@@ -576,7 +637,7 @@ def run_voice_loop(
     on_hide_ui=None,
     on_show_ui=None
 ):
-    """Background voice loop controlled by the UI Start/Stop button."""
+    """High-sensitivity far-field voice loop controlled by the UI Start/Stop button."""
     def set_status(text, color="#38BDF8"):
         if on_status:
             on_status(text, color)
@@ -586,31 +647,58 @@ def run_voice_loop(
     init_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
     speak(f"Initializing {init_name}.", on_log)
 
+    try:
+        with sr.Microphone(sample_rate=16000) as source:
+            r.adjust_for_ambient_noise(source, duration=0.8)
+            r.energy_threshold = max(110, min(r.energy_threshold * 0.75, 260))
+            r.dynamic_energy_threshold = False
+    except Exception:
+        r.energy_threshold = 180
+        r.dynamic_energy_threshold = False
+
+    r.pause_threshold = 0.85
+    r.non_speaking_duration = 0.45
+    r.phrase_threshold = 0.2
+
     while not stop_event.is_set():
-        r.pause_threshold = 0.5
-        r.dynamic_energy_threshold = True
         wake_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
 
         try:
             set_status(f"Listening for '{wake_name}'...", "#38BDF8")
-            with sr.Microphone() as source:
-                audio = r.listen(source, timeout=4, phrase_time_limit=3)
+            with sr.Microphone(sample_rate=16000) as source:
+                audio = r.listen(source, timeout=5, phrase_time_limit=4)
 
             if stop_event.is_set():
                 break
 
-            word = r.recognize_google(audio, language="en-IN")
-            if _best_match(word.lower().strip(), [wake_name.lower()], cutoff=0.75):
-                set_status("Active — Speak your command...", "#10B981")
-                speak("Yes, how can I help you sir? Please speak.", on_log)
+            wake_candidates = _recognize_far_field(r, audio)
+            wake_matched = False
+            for cand in wake_candidates:
+                tokens = cand.lower().split()
+                if _best_match(cand.lower(), [wake_name.lower()], cutoff=0.72) or any(
+                    _best_match(tok, [wake_name.lower()], cutoff=0.74) for tok in tokens
+                ):
+                    wake_matched = True
+                    break
 
-                with sr.Microphone() as source:
-                    audio = r.listen(source, timeout=6, phrase_time_limit=10)
+            if wake_matched:
+                set_status("Active — Speak your command...", "#10B981")
+                speak("Yes, how can I help you sir? Please speak.", on_log, blocking=True)
+
+                with sr.Microphone(sample_rate=16000) as source:
+                    audio = r.listen(source, timeout=7, phrase_time_limit=12)
 
                 if stop_event.is_set():
                     break
 
-                command = r.recognize_google(audio, language="en-IN")
+                cmd_candidates = _recognize_far_field(r, audio)
+                if not cmd_candidates:
+                    continue
+
+                command = cmd_candidates[0]
+                if command.lower().startswith(wake_name.lower() + " "):
+                    command = command[len(wake_name):].strip()
+
                 if on_log:
                     on_log("You", command)
                 else:

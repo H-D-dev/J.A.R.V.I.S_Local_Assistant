@@ -5,33 +5,35 @@ from google.genai import errors, types
 from PIL import ImageGrab
 from config_manager import load_config
 
-JARVIS_CONFIG = types.GenerateContentConfig(
-    system_instruction=(
-        "You are Jarvis, a smart voice assistant. "
-        "Answer every question clearly in 2 to 3 short sentences. "
-        "If you are told to give an answer to a long question then answer it accordingly. "
-        "Do not use asterisks, bullet points, or hashtags because your reply will be spoken aloud."
-    ),
-)
-
-# Prioritizes your fast, low-latency models first with reliable fallbacks
 FAST_MODELS = [
     "gemini-3.5-flash-lite",
     "gemini-3.8-flash",
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
 ]
+
 
 _ai_client = None
 _current_api_key = ""
+_current_assistant_name = ""
 chat_session = None
 
+def _build_config(assistant_name: str) -> types.GenerateContentConfig:
+    return types.GenerateContentConfig(
+        system_instruction=(
+            f"You are {assistant_name}, a smart desktop voice assistant. "
+            "Answer every question clearly in 2 to 3 short sentences. "
+            "If you are told to give an answer to a long question then answer it accordingly. "
+            "Do not use asterisks, bullet points, or hashtags because your reply will be spoken aloud."
+        ),
+    )
 
 def _get_client():
-    """Returns an active Gemini client, automatically refreshing if the API key changed."""
-    global _ai_client, _current_api_key, chat_session
+    """Returns an active Gemini client, automatically refreshing if the API key or assistant name changed."""
+    global _ai_client, _current_api_key, _current_assistant_name, chat_session
 
-    latest_key = load_config().get("Gemini_API", "").strip()
+    cfg = load_config()
+    latest_key = cfg.get("Gemini_API", "").strip()
+    latest_name = cfg.get("assistant_name", "Jarvis").strip() or "Jarvis"
+
     if not latest_key:
         return None
 
@@ -43,16 +45,19 @@ def _get_client():
         _current_api_key = latest_key
         chat_session = None
 
-    return _ai_client
+    if latest_name != _current_assistant_name:
+        _current_assistant_name = latest_name
+        chat_session = None
 
+    return _ai_client
 
 def _start_chat(client, model_name):
     global chat_session
+    assistant_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
     chat_session = client.chats.create(
         model=model_name,
-        config=JARVIS_CONFIG,
+        config=_build_config(assistant_name),
     )
-
 
 def _strip_code_fences(text: str) -> str:
     """Removes surrounding ```language ... ``` markdown fences while preserving exact indentation."""
@@ -66,7 +71,6 @@ def _strip_code_fences(text: str) -> str:
             return "\n".join(lines[1:-1])
     return cleaned
 
-
 def _format_api_error(err: Exception) -> str:
     msg = str(err)
     if "API_KEY_INVALID" in msg or "401" in msg or "403" in msg:
@@ -74,7 +78,6 @@ def _format_api_error(err: Exception) -> str:
     if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
         return "Rate limit reached on your API key. Please wait a few seconds and try again."
     return f"Connection error: {msg}"
-
 
 def ask_gemini(question: str) -> str:
     global chat_session
@@ -105,11 +108,12 @@ def ask_gemini(question: str) -> str:
 
     return last_error
 
-
 def ask_gemini_with_screen(prompt: str) -> str:
     client = _get_client()
     if client is None:
         return "Gemini API key is missing. Please add it in Settings first."
+
+    assistant_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
 
     try:
         screenshot = ImageGrab.grab()
@@ -126,7 +130,7 @@ def ask_gemini_with_screen(prompt: str) -> str:
                     model=model_name,
                     contents=[
                         screenshot,
-                        f"You are Jarvis, a helpful desktop assistant. Look at the user's screen and answer concisely in 2-3 sentences: {prompt}"
+                        f"You are {assistant_name}, a helpful desktop assistant. Look at the user's screen and answer concisely in 2-3 sentences: {prompt}"
                     ]
                 )
                 return response.text.replace("*", "").strip()
@@ -139,22 +143,18 @@ def ask_gemini_with_screen(prompt: str) -> str:
 
     return last_error
 
-
 def generate_editor_payload(mode: str, user_prompt: str) -> tuple[bool, str]:
-    """
-    Generates exact code or text to paste into the user's active editor.
-    mode: 'fix_code' | 'solve_all' | 'solve_single' | 'write_text'
-    Returns (success: bool, content_or_error_message: str)
-    """
+    """Generates exact code or text to paste into the user's active editor."""
     client = _get_client()
     if client is None:
         return False, "Gemini API key is missing. Please add it in Settings first."
 
+    assistant_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
     last_err = "Unable to generate content right now."
 
     if mode == "write_text":
         instruction = (
-            "You are Jarvis writing directly into the user's open document or email editor. "
+            f"You are {assistant_name} writing directly into the user's open document or email editor. "
             "Output ONLY the exact requested text/email/essay ready to paste at the cursor. "
             "Do NOT include conversational filler like 'Here is your text:' or markdown code fences. "
             f"User request: {user_prompt}"
@@ -175,7 +175,6 @@ def generate_editor_payload(mode: str, user_prompt: str) -> tuple[bool, str]:
                     break
         return False, last_err
 
-    # Capture screen for 'fix_code', 'solve_all', and 'solve_single'
     try:
         screenshot = ImageGrab.grab()
         screenshot.thumbnail((1920, 1080))
@@ -201,7 +200,7 @@ def generate_editor_payload(mode: str, user_prompt: str) -> tuple[bool, str]:
             "Do NOT include conversational intro/outro text or markdown code fences. "
             f"User request: {user_prompt}"
         )
-    else:  # solve_single
+    else:
         instruction = (
             "Look carefully at the text editor, notepad, IDLE, or document visible on the user's screen. "
             "If there is NO readable question or open text editor visible on the screen, reply ONLY with: NO_EDITOR_VISIBLE\n"
@@ -229,4 +228,3 @@ def generate_editor_payload(mode: str, user_prompt: str) -> tuple[bool, str]:
                 break
 
     return False, last_err
-

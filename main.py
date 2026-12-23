@@ -4,7 +4,6 @@ import re
 import threading
 import time
 import webbrowser
-import xml.etree.ElementTree as ET
 from datetime import datetime
 
 import pyautogui
@@ -44,6 +43,12 @@ COMMON_ALIASES = {
     "edge": "microsoft edge",
 }
 
+def _is_assistant_window(title: str) -> bool:
+    """Checks if a window title belongs to this assistant regardless of its custom name."""
+    t = title.lower()
+    current_name = load_config().get("assistant_name", "Jarvis").strip().lower()
+    return "local assistant" in t or "j.a.r.v.i.s." in t or (bool(current_name) and t.startswith(current_name))
+
 def refresh_discovered_apps():
     """Refreshes the list of auto-detected Desktop/Start Menu shortcuts."""
     global DISCOVERED_APPS
@@ -52,10 +57,11 @@ def refresh_discovered_apps():
 
 def speak(text: str, on_log=None):
     """Speaks text aloud safely across background threads and logs it to the UI."""
+    assistant_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
     if on_log:
-        on_log("Jarvis", text)
+        on_log(assistant_name, text)
     else:
-        print(f"Jarvis: {text}")
+        print(f"{assistant_name}: {text}")
 
     with _tts_lock:
         if pythoncom is not None:
@@ -92,8 +98,9 @@ def _normalize_command(raw_cmd: str) -> str:
         return ""
 
     collapsed = re.sub(r"(.)\1{2,}", r"\1\1", cleaned)
+    current_name = load_config().get("assistant_name", "Jarvis").strip().lower()
 
-    if _best_match(collapsed, ["shutdown", "shut down", "close jarvis"], cutoff=0.72):
+    if _best_match(collapsed, ["shutdown", "shut down", "close jarvis", f"close {current_name}"], cutoff=0.72):
         return "shutdown"
 
     for prefix in ("open", "close", "play"):
@@ -151,7 +158,7 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
 
     all_windows = [
         w for w in gw.getAllWindows()
-        if w.title.strip() and "j.a.r.v.i.s." not in w.title.lower()
+        if w.title.strip() and not _is_assistant_window(w.title)
     ]
     closed_any = False
 
@@ -186,15 +193,13 @@ def closing_app(app_query: str, custom_shortcuts: dict | None = None, on_log=Non
         speak(f"{resolved_query.title()} is not open right now.", on_log)
 
 def _detect_editor_action(cmd: str) -> str | None:
-    """Detects whether the command wants Jarvis to fix code, solve questions, or type text."""
-    # Mode 1: Fix code directly in editor
+    """Detects whether the command wants the assistant to fix code, solve questions, or type text."""
     if any(p in cmd for p in [
         "fix the code", "fix this code", "fix code", "correct the code",
         "correct this code", "debug the code", "debug this code", "fix my code"
     ]):
         return "fix_code"
 
-    # Mode 2A: Solve ALL questions shown on screen
     if any(w in cmd for w in ["question", "questions"]) and any(
         w in cmd for w in ["all", "every", "each", "both"]
     ) and any(
@@ -202,13 +207,11 @@ def _detect_editor_action(cmd: str) -> str | None:
     ):
         return "solve_all"
 
-    # Mode 2B: Solve a single specific question shown on screen
     if any(w in cmd for w in ["question", "screen"]) and any(
         _best_match(tok, ["solve", "answer"], cutoff=0.75) for tok in cmd.split()
     ):
         return "solve_single"
 
-    # Mode 3: Draft / type text into the active editor
     write_triggers = [
         "write it", "type it", "paste it", "write this", "type this",
         "and write", "and type", "and paste",
@@ -225,9 +228,8 @@ def _detect_editor_action(cmd: str) -> str | None:
 
     return None
 
-
 def _paste_or_type_text(content: str):
-    """pastes text via clipboard, with automatic direct-typing fallback."""
+    """Reliably pastes text via clipboard, with automatic direct-typing fallback."""
     clipboard_ok = False
     try:
         pyperclip.copy(content)
@@ -246,9 +248,8 @@ def _paste_or_type_text(content: str):
     else:
         pyautogui.write(content, interval=0.004)
 
-
 def _focus_target_editor(click_center: bool = True) -> bool:
-    """Finds the visible editor/document window beneath Jarvis and activates it. Returns True if found."""
+    """Finds the visible editor/document window beneath the assistant and activates it."""
     editor_keywords = [
         "visual studio code", "notepad", "idle", "pycharm", "sublime",
         "word", "docs", "chrome", "edge", "brave", "firefox", "opera"
@@ -258,7 +259,7 @@ def _focus_target_editor(click_center: bool = True) -> bool:
         if w.title.strip()
         and w.visible
         and not w.isMinimized
-        and "j.a.r.v.i.s." not in w.title.lower()
+        and not _is_assistant_window(w.title)
     ]
 
     target_win = None
@@ -281,9 +282,8 @@ def _focus_target_editor(click_center: bool = True) -> bool:
         pyautogui.hotkey("alt", "tab")
         time.sleep(0.3)
 
-    # Double-check that Jarvis is NOT the active foreground window
     active = gw.getActiveWindow()
-    if active and "j.a.r.v.i.s." in active.title.lower():
+    if active and _is_assistant_window(active.title):
         pyautogui.hotkey("alt", "tab")
         time.sleep(0.3)
 
@@ -295,17 +295,15 @@ def _focus_target_editor(click_center: bool = True) -> bool:
 
     return True
 
-
 def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_show_ui=None, on_log=None):
-    """Minimizes Jarvis, activates the underlying editor, and pastes the generated code or text."""
+    """Minimizes assistant, activates the underlying editor, and pastes the generated code or text."""
     try:
         if on_hide_ui:
             on_hide_ui()
-            # Wait up to 1.5s until Windows confirms the Jarvis window is minimized
             for _ in range(15):
                 time.sleep(0.1)
-                jarvis_wins = [w for w in gw.getAllWindows() if "j.a.r.v.i.s." in w.title.lower()]
-                if not jarvis_wins or jarvis_wins[0].isMinimized:
+                own_wins = [w for w in gw.getAllWindows() if _is_assistant_window(w.title)]
+                if not own_wins or own_wins[0].isMinimized:
                     break
 
         found_editor = _focus_target_editor(click_center=True)
@@ -354,10 +352,6 @@ def _apply_text_to_active_editor(mode: str, content: str, on_hide_ui=None, on_sh
             on_show_ui()
         speak(f"Sorry, an error occurred while writing to the editor: {e}", on_log)
 
-
-
-
-
 def processcommand(
     c: str,
     on_log=None,
@@ -374,6 +368,7 @@ def processcommand(
     cmd = _normalize_command(c)
     config = load_config()
     custom_shortcuts = config.get("custom_shortcuts") or {}
+    assistant_name_lower = config.get("assistant_name", "Jarvis").strip().lower()
 
     # --- 1. POWER / SHUTDOWN COMMANDS ---
     if any(phrase in cmd for phrase in ["shutdown pc", "shut down pc", "shutdown computer", "shut down computer"]):
@@ -381,7 +376,7 @@ def processcommand(
         os.system("shutdown /s /t 5")
         os._exit(0)
 
-    elif cmd in ("shutdown", "shut down", "exit", "quit", "close jarvis"):
+    elif cmd in ("shutdown", "shut down", "exit", "quit", "close jarvis", f"close {assistant_name_lower}"):
         speak("Thank you sir for using me, have a nice day. System shut down successful.", on_log)
         for window in gw.getAllWindows():
             if "visual studio code" in window.title.lower():
@@ -588,14 +583,16 @@ def run_voice_loop(
         else:
             print(f"[Status] {text}")
 
-    speak("Initializing Jarvis.", on_log)
+    init_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
+    speak(f"Initializing {init_name}.", on_log)
 
     while not stop_event.is_set():
         r.pause_threshold = 0.5
         r.dynamic_energy_threshold = True
+        wake_name = load_config().get("assistant_name", "Jarvis").strip() or "Jarvis"
 
         try:
-            set_status("Listening for 'Jarvis'...", "#38BDF8")
+            set_status(f"Listening for '{wake_name}'...", "#38BDF8")
             with sr.Microphone() as source:
                 audio = r.listen(source, timeout=4, phrase_time_limit=3)
 
@@ -603,7 +600,7 @@ def run_voice_loop(
                 break
 
             word = r.recognize_google(audio, language="en-IN")
-            if _best_match(word.lower().strip(), ["jarvis"], cutoff=0.75):
+            if _best_match(word.lower().strip(), [wake_name.lower()], cutoff=0.75):
                 set_status("Active — Speak your command...", "#10B981")
                 speak("Yes, how can I help you sir? Please speak.", on_log)
 

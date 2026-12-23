@@ -26,12 +26,20 @@ RED_ALERT = "#EF4444"
 TEXT_MAIN = "#F1F5F9"
 TEXT_SUB = "#94A3B8"
 
+def _format_hud_name(raw_name: str) -> str:
+    clean = (raw_name or "Jarvis").strip()
+    if len(clean) <= 10 and clean.isalpha():
+        return ".".join(clean.upper()) + "."
+    return clean.upper()
 
 class JarvisDesktopApp(ctk.CTk):
     def __init__(self):
         super().__init__()
 
-        self.title("J.A.R.V.I.S. Local Assistant")
+        self.config_data = load_config()
+        current_name = self.config_data.get("assistant_name", "Jarvis")
+
+        self.title(f"{current_name} Local Assistant")
         icon_path = os.path.join(
             getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__))),
             "jarvis.ico"
@@ -47,13 +55,11 @@ class JarvisDesktopApp(ctk.CTk):
         self.minsize(700, 580)
         self.configure(fg_color=BG_DEEP)
 
-        self.config_data = load_config()
         self.stop_event = threading.Event()
         self.app_closing = threading.Event()
         self.voice_thread = None
         self.is_running = False
 
-        # Pending Auto-Write Permission Callback
         self._pending_permission_callback = None
 
         # Arc Reactor Animation State
@@ -75,6 +81,8 @@ class JarvisDesktopApp(ctk.CTk):
         self.after(200, self._startup_sequence)
 
     def _build_ui(self):
+        current_name = self.config_data.get("assistant_name", "Jarvis")
+
         # --- TOP HUD HEADER ---
         header = ctk.CTkFrame(
             self, fg_color=PANEL_BG, corner_radius=16, border_width=1, border_color="#1E293B"
@@ -89,12 +97,13 @@ class JarvisDesktopApp(ctk.CTk):
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="y", pady=14)
 
-        ctk.CTkLabel(
+        self.hud_title_label = ctk.CTkLabel(
             title_box,
-            text="J.A.R.V.I.S.",
+            text=_format_hud_name(current_name),
             font=("Segoe UI", 26, "bold"),
             text_color=CYAN_BRIGHT
-        ).pack(anchor="w")
+        )
+        self.hud_title_label.pack(anchor="w")
 
         ctk.CTkLabel(
             title_box,
@@ -202,7 +211,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         self.perm_label = ctk.CTkLabel(
             self.perm_banner,
-            text="✍️ Allow Jarvis to write/overwrite text in your editor?",
+            text="✍️ Allow assistant to write/overwrite text in your editor?",
             font=("Segoe UI", 13, "bold"),
             text_color="#E0F2FE"
         )
@@ -260,7 +269,7 @@ class JarvisDesktopApp(ctk.CTk):
         )
         self.chat_box.pack(fill="both", expand=True, padx=22, pady=8)
 
-        self.chat_box._textbox.tag_config("jarvis_tag", foreground=CYAN_BRIGHT, font=("Segoe UI", 14, "bold"))
+        self.chat_box._textbox.tag_config("assistant_tag", foreground=CYAN_BRIGHT, font=("Segoe UI", 14, "bold"))
         self.chat_box._textbox.tag_config("user_tag", foreground=EMERALD_GLOW, font=("Segoe UI", 14, "bold"))
         self.chat_box._textbox.tag_config("system_tag", foreground=TEXT_SUB, font=("Segoe UI", 13, "bold"))
         self.chat_box._textbox.tag_config("online_tag", foreground=EMERALD_GLOW, font=("Segoe UI", 13, "bold"))
@@ -332,7 +341,7 @@ class JarvisDesktopApp(ctk.CTk):
         )
         self.clear_btn.pack(side="right")
 
-    # --- WINDOW HIDE/SHOW FOR UNOBSTRUCTED SCREEN CAPTURE & EDITOR FOCUS ---
+    # --- WINDOW HIDE/SHOW ---
     def _hide_ui_for_editor(self):
         if self.app_closing.is_set():
             return
@@ -355,8 +364,9 @@ class JarvisDesktopApp(ctk.CTk):
             return
 
         def _show_banner():
+            a_name = load_config().get("assistant_name", "Jarvis")
             self._pending_permission_callback = callback
-            self.perm_label.configure(text=f"✍️ Allow Jarvis to {action_desc}?")
+            self.perm_label.configure(text=f"✍️ Allow {a_name} to {action_desc}?")
             self.perm_banner.pack(fill="x", padx=22, pady=(0, 8), before=self.chat_box)
 
         self.after(0, _show_banner)
@@ -370,7 +380,8 @@ class JarvisDesktopApp(ctk.CTk):
                 cfg.get("news_API", ""),
                 cfg.get("music") or {},
                 cfg.get("custom_shortcuts") or {},
-                allow_auto_write=True
+                allow_auto_write=True,
+                assistant_name=cfg.get("assistant_name", "Jarvis")
             )
             self.log_message("System", "Permanent auto-write permission enabled (can be changed anytime in Settings).")
 
@@ -514,10 +525,9 @@ class JarvisDesktopApp(ctk.CTk):
                 self.net_available = current_net
 
                 def _on_net_change(is_online=current_net):
-                    self.net_badge.configure(
-                        text="Net: Online" if is_online else "Net: Offline",
-                        text_color=EMERALD_GLOW if is_online else RED_ALERT
-                    )
+                    status_str = "Net: Online" if is_online else "Net: Offline"
+                    badge_col = EMERALD_GLOW if is_online else RED_ALERT
+                    self.net_badge.configure(text=status_str, text_color=badge_col)
                     if is_online:
                         self.log_message(
                             "Network Status",
@@ -560,16 +570,16 @@ class JarvisDesktopApp(ctk.CTk):
                 return
             self.chat_box.configure(state="normal")
             lower_sender = sender.lower()
-            if "jarvis" in lower_sender:
-                tag = "jarvis_tag"
-            elif "you" in lower_sender:
+            if lower_sender == "you":
                 tag = "user_tag"
             elif "network" in lower_sender:
                 tag = "online_tag"
             elif "alert" in lower_sender:
                 tag = "alert_tag"
-            else:
+            elif lower_sender == "system":
                 tag = "system_tag"
+            else:
+                tag = "assistant_tag"
 
             self.chat_box._textbox.insert("end", f"{sender}: ", tag)
             self.chat_box._textbox.insert("end", f"{message}\n\n")
@@ -677,8 +687,9 @@ class JarvisDesktopApp(ctk.CTk):
                 on_hide_ui=self._hide_ui_for_editor,
                 on_show_ui=self._show_ui_after_editor
             )
+            wake_name = load_config().get("assistant_name", "Jarvis")
             if self.is_running:
-                self.update_status("Listening for 'Jarvis'...", CYAN_BRIGHT)
+                self.update_status(f"Listening for '{wake_name}'...", CYAN_BRIGHT)
             else:
                 self.update_status("Ready to start", CYAN_GLOW)
 
@@ -687,37 +698,53 @@ class JarvisDesktopApp(ctk.CTk):
     # --- SETTINGS MODAL ---
     def open_settings(self, first_run: bool = False):
         self.config_data = load_config()
+        current_name = self.config_data.get("assistant_name", "Jarvis")
 
         win = ctk.CTkToplevel(self)
-        win.title("J.A.R.V.I.S. Settings")
-        win.geometry("560x500")
+        win.title(f"{current_name} Settings")
+        win.geometry("560x535")
         win.resizable(False, False)
         win.configure(fg_color=BG_DEEP)
         win.transient(self)
         win.grab_set()
 
-        tabview = ctk.CTkTabview(win, width=520, height=395, fg_color=PANEL_BG)
+        tabview = ctk.CTkTabview(win, width=520, height=430, fg_color=PANEL_BG)
         tabview.pack(padx=20, pady=(15, 10))
 
-        api_tab = tabview.add("API Keys")
+        api_tab = tabview.add("General & Keys")
         perm_tab = tabview.add("Permissions")
         shortcuts_tab = tabview.add("Custom Shortcuts")
         music_tab = tabview.add("Music Library")
 
-        # === TAB 1: API KEYS ===
+        # === TAB 1: GENERAL & API KEYS ===
         if first_run:
             ctk.CTkLabel(
                 api_tab,
-                text="Welcome! Paste your Gemini API key below to get started.",
-                font=("Segoe UI", 13, "bold"),
+                text="Welcome! Customize your assistant name and paste your Gemini API key below.",
+                font=("Segoe UI", 12, "bold"),
                 text_color=CYAN_GLOW
-            ).pack(pady=(6, 10), anchor="w", padx=10)
+            ).pack(pady=(4, 8), anchor="w", padx=10)
+
+        ctk.CTkLabel(
+            api_tab,
+            text="Assistant Wake-Word & Display Name:",
+            font=("Segoe UI", 13, "bold")
+        ).pack(pady=(6, 4), anchor="w", padx=10)
+
+        name_entry = ctk.CTkEntry(
+            api_tab,
+            width=480,
+            height=36,
+            placeholder_text="e.g., Jarvis, Friday, Nova, Atlas..."
+        )
+        name_entry.insert(0, current_name)
+        name_entry.pack(padx=10)
 
         ctk.CTkLabel(
             api_tab,
             text="Gemini API Key (Required):",
             font=("Segoe UI", 13, "bold")
-        ).pack(pady=(8, 4), anchor="w", padx=10)
+        ).pack(pady=(12, 4), anchor="w", padx=10)
 
         gemini_entry = ctk.CTkEntry(
             api_tab,
@@ -733,7 +760,7 @@ class JarvisDesktopApp(ctk.CTk):
             api_tab,
             text="NewsAPI Key (Optional — leave empty if not needed):",
             font=("Segoe UI", 13, "bold")
-        ).pack(pady=(16, 4), anchor="w", padx=10)
+        ).pack(pady=(12, 4), anchor="w", padx=10)
 
         news_entry = ctk.CTkEntry(
             api_tab,
@@ -758,10 +785,10 @@ class JarvisDesktopApp(ctk.CTk):
             variable=show_var,
             command=toggle_key_visibility,
             font=("Segoe UI", 13)
-        ).pack(pady=(12, 4), anchor="w", padx=10)
+        ).pack(pady=(10, 4), anchor="w", padx=10)
 
         status_msg = ctk.CTkLabel(api_tab, text="", font=("Segoe UI", 12), text_color=RED_ALERT)
-        status_msg.pack(pady=4)
+        status_msg.pack(pady=2)
 
         # === TAB 2: PERMISSIONS ===
         ctk.CTkLabel(
@@ -774,8 +801,8 @@ class JarvisDesktopApp(ctk.CTk):
         ctk.CTkLabel(
             perm_tab,
             text=(
-                "When enabled, Jarvis can automatically replace broken code, write answers\n"
-                "below questions on your screen, and type drafted text into open editors\n"
+                "When enabled, your assistant can automatically replace broken code, write\n"
+                "answers below questions on screen, and type drafted text into open editors\n"
                 "without asking for confirmation every time."
             ),
             font=("Segoe UI", 12),
@@ -787,7 +814,7 @@ class JarvisDesktopApp(ctk.CTk):
 
         ctk.CTkCheckBox(
             perm_tab,
-            text="Always allow Jarvis to write & overwrite text/code in active editors",
+            text="Always allow assistant to write & overwrite text/code in active editors",
             variable=auto_write_var,
             font=("Segoe UI", 13, "bold"),
             text_color=TEXT_MAIN
@@ -830,7 +857,7 @@ class JarvisDesktopApp(ctk.CTk):
             command=browse_app_file
         ).pack(side="left", padx=(0, 5))
 
-        sc_scroll = ctk.CTkScrollableFrame(shortcuts_tab, height=225, fg_color=CARD_BG)
+        sc_scroll = ctk.CTkScrollableFrame(shortcuts_tab, height=255, fg_color=CARD_BG)
         sc_scroll.pack(fill="both", expand=True, padx=8, pady=4)
 
         def refresh_shortcut_list():
@@ -896,7 +923,7 @@ class JarvisDesktopApp(ctk.CTk):
         song_url_entry = ctk.CTkEntry(add_row, width=245, height=34, placeholder_text="YouTube URL")
         song_url_entry.pack(side="left", padx=(0, 6))
 
-        songs_scroll = ctk.CTkScrollableFrame(music_tab, height=245, fg_color=CARD_BG)
+        songs_scroll = ctk.CTkScrollableFrame(music_tab, height=275, fg_color=CARD_BG)
         songs_scroll.pack(fill="both", expand=True, padx=8, pady=4)
 
         def refresh_song_list():
@@ -947,10 +974,11 @@ class JarvisDesktopApp(ctk.CTk):
 
         # === SAVE BUTTON ===
         def save_all_settings():
+            new_name = name_entry.get().strip() or "Jarvis"
             g_key = gemini_entry.get().strip()
             n_key = news_entry.get().strip()
             if not g_key:
-                tabview.set("API Keys")
+                tabview.set("General & Keys")
                 status_msg.configure(text="Gemini API Key is required!")
                 return
 
@@ -959,9 +987,16 @@ class JarvisDesktopApp(ctk.CTk):
                 n_key,
                 working_music,
                 working_shortcuts,
-                allow_auto_write=auto_write_var.get()
+                allow_auto_write=auto_write_var.get(),
+                assistant_name=new_name
             )
-            self.log_message("System", "Settings saved and applied.")
+
+            self.title(f"{new_name} Local Assistant")
+            self.hud_title_label.configure(text=_format_hud_name(new_name))
+            if self.is_running:
+                self.update_status(f"Listening for '{new_name}'...", CYAN_BRIGHT)
+
+            self.log_message("System", f"Settings saved! Assistant name is now '{new_name}'.")
             win.destroy()
 
         ctk.CTkButton(
@@ -981,7 +1016,6 @@ class JarvisDesktopApp(ctk.CTk):
         self.app_closing.set()
         self.stop_event.set()
         self.after(0, lambda: self.destroy() if self.winfo_exists() else None)
-
 
 if __name__ == "__main__":
     app = JarvisDesktopApp()

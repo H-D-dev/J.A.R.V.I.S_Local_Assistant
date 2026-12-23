@@ -12,6 +12,7 @@ def get_app_dir() -> str:
 CONFIG_PATH = os.path.join(get_app_dir(), "config.json")
 
 DEFAULT_CONFIG = {
+    "assistant_name": "Jarvis",
     "Gemini_API": "",
     "news_API": "",
     "music": {},
@@ -37,10 +38,16 @@ def save_config(
     news_api: str = "",
     music_dict: dict | None = None,
     custom_shortcuts_dict: dict | None = None,
-    allow_auto_write: bool | None = None
+    allow_auto_write: bool | None = None,
+    assistant_name: str | None = None
 ) -> dict:
-    """Saves updated API keys, music, custom shortcuts, and permissions to config.json."""
+    """Saves updated assistant name, API keys, music, shortcuts, and permissions to config.json."""
     existing = _read_existing_file() or DEFAULT_CONFIG
+
+    if assistant_name is not None:
+        final_name = assistant_name.strip() or "Jarvis"
+    else:
+        final_name = str(existing.get("assistant_name", "Jarvis")).strip() or "Jarvis"
 
     if music_dict is not None:
         cleaned_music = {
@@ -68,6 +75,7 @@ def save_config(
         final_auto_write = bool(existing.get("allow_auto_write", False))
 
     updated = {
+        "assistant_name": final_name,
         "Gemini_API": gemini_api.strip(),
         "news_API": news_api.strip(),
         "music": cleaned_music,
@@ -83,6 +91,7 @@ def load_config() -> dict:
     data = _read_existing_file()
     if data is not None:
         return {
+            "assistant_name": str(data.get("assistant_name", "Jarvis")).strip() or "Jarvis",
             "Gemini_API": str(data.get("Gemini_API", "")).strip(),
             "news_API": str(data.get("news_API", "")).strip(),
             "music": data.get("music") if isinstance(data.get("music"), dict) else {},
@@ -90,7 +99,7 @@ def load_config() -> dict:
             "allow_auto_write": bool(data.get("allow_auto_write", False))
         }
 
-    return save_config("", "", {}, {}, False)
+    return save_config("", "", {}, {}, False, "Jarvis")
 
 def scan_desktop_shortcuts() -> dict[str, str]:
     """Automatically scans Desktop and Start Menu folders for .lnk and .url shortcuts."""

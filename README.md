@@ -38,7 +38,7 @@
 ## 📥 Download & Install (One-Click Setup)
 
 ### Step 1: Download `Jarvis.exe`
-* * Click **[⬇️ Download Jarvis.exe (Latest Release)](https://github.com/H-D-dev/J.A.R.V.I.S_Local_Assistant/releases/download/v3.0.0/Jarvis.exe)** *(or click **Releases** on the right-hand sidebar of this GitHub page and select **`Jarvis.exe`** under **Assets**)*.
+* * Click **[⬇️ Download Jarvis.exe (Latest Release)](https://github.com/H-D-dev/J.A.R.V.I.S_Local_Assistant/releases/download/v3.0.0/Jarvis.exe)** to download the exe file or click **[⬇️ Download Jarvis.zip (Latest Release)](https://github.com/H-D-dev/J.A.R.V.I.S_Local_Assistant/releases/download/v3.0.0/Jarvis.zip)** to download the zip file *(or click **Releases** on the right-hand sidebar of this GitHub page and select **`Jarvis.exe`** or **`Jarvis.zip`**  (according to your  preferences) under **Assets**.
 
 * Save **`Jarvis.exe`** anywhere on your PC (such as your **Desktop** or **Downloads** folder).
 
@@ -159,9 +159,9 @@ Say your assistant's wake-word (**`"Jarvis"`** or your custom name), wait for *"
 
 Ready to launch on Windows 10 & 11 — no Python or dependencies required:
 
-### 👉 [**⬇️ Download Jarvis.exe (v3.0.0 — Windows 64-bit)**](https://github.com)
+### 👉 [**⬇️ Download Jarvis.exe (v3.0.0 — Windows 64-bit)**](https://github.com/H-D-dev/J.A.R.V.I.S_Local_Assistant/releases/download/v3.0.0/Jarvis.exe)
 
-*(Or browse all versions on the [**Releases Page**](https://github.com))*
+*(Or browse all versions on the [**Releases Page**](https://github.com/H-D-dev/J.A.R.V.I.S_Local_Assistant/releases))*
 
 
 <br/>

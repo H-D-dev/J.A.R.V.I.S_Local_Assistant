@@ -38,7 +38,7 @@
 ## 📥 Download & Install (One-Click Setup)
 
 ### Step 1: Download `Jarvis.exe`
-* * Click **[⬇️ Download Jarvis.exe (Latest Release)](https://github.com)** *(or click **Releases** on the right-hand sidebar of this GitHub page and select **`Jarvis.exe`** under **Assets**)*.
+* * Click **[⬇️ Download Jarvis.exe (Latest Release)](https://github.com/H-D-dev/J.A.R.V.I.S_Local_Assistant/releases/download/v3.0.0/Jarvis.exe)** *(or click **Releases** on the right-hand sidebar of this GitHub page and select **`Jarvis.exe`** under **Assets**)*.
 
 * Save **`Jarvis.exe`** anywhere on your PC (such as your **Desktop** or **Downloads** folder).
 
